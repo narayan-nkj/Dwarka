@@ -1,0 +1,147 @@
+:root {
+  color-scheme: light dark;
+
+  --font-display: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+  /* Light (Sunlit Coastal Sea & Sandstone) & Dark (Moonlit Indigo Sea) palette tokens */
+  --bg-page-light: #256e88;
+  --bg-page-dark: #071320;
+  --bg-page: var(--bg-page-light);
+
+  --bg-profile-light: #f9f6ef;
+  --bg-profile-dark: #07111c;
+  --bg-profile: var(--bg-profile-light);
+
+  --surface-light: rgba(252, 249, 242, 0.94);
+  --surface-dark: rgba(11, 22, 36, 0.92);
+  --surface: var(--surface-light);
+
+  --surface-solid-light: #fcf9f2;
+  --surface-solid-dark: #0b1624;
+  --surface-solid: var(--surface-solid-light);
+
+  --dock-bg-light: rgba(252, 249, 242, 0.9);
+  --dock-bg-dark: rgba(11, 22, 36, 0.92);
+  --dock-bg: var(--dock-bg-light);
+
+  --dock-active-light: #ffffff;
+  --dock-active-dark: #162940;
+  --dock-active: var(--dock-active-light);
+
+  --text-primary-light: #181a1f;
+  --text-primary-dark: #ffffff;
+  --text-primary: var(--text-primary-light);
+
+  --text-secondary-light: #59606d;
+  --text-secondary-dark: #e5e5e5;
+  --text-secondary: var(--text-secondary-light);
+
+  --text-muted-light: #717886;
+  --text-muted-dark: #a3a3a3;
+  --text-muted: var(--text-muted-light);
+
+  --border-light: rgba(24, 26, 31, 0.12);
+  --border-dark: #292929;
+  --border: var(--border-light);
+
+  --border-strong-light: rgba(24, 26, 31, 0.24);
+  --border-strong-dark: rgba(255, 255, 255, 0.45);
+  --border-strong: var(--border-strong-light);
+
+  --focus-ring-light: #0f62fe;
+  --focus-ring-dark: #ffffff;
+  --focus-ring: var(--focus-ring-light);
+
+  --accent-champagne: #ffffff;
+  --accent-subtle-line-light: rgba(24, 26, 31, 0.1);
+  --accent-subtle-line-dark: #262626;
+  --accent-subtle-line: var(--accent-subtle-line-light);
+
+  --shadow-floating-light: 0 10px 30px rgba(15, 23, 42, 0.12),
+    0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-floating-dark: 0 18px 48px rgba(0, 0, 0, 0.94),
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  --shadow-floating: var(--shadow-floating-light);
+
+  --accent-blueprint: #f97316;
+  --accent-blueprint-hot: #ef4444;
+  --radius-pill: 18px;
+  --radius-card: 12px;
+  --radius-control: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-page: var(--bg-page-dark);
+    --bg-profile: var(--bg-profile-dark);
+    --surface: var(--surface-dark);
+    --surface-solid: var(--surface-solid-dark);
+    --dock-bg: var(--dock-bg-dark);
+    --dock-active: var(--dock-active-dark);
+    --text-primary: var(--text-primary-dark);
+    --text-secondary: var(--text-secondary-dark);
+    --text-muted: var(--text-muted-dark);
+    --border: var(--border-dark);
+    --border-strong: var(--border-strong-dark);
+    --focus-ring: var(--focus-ring-dark);
+    --accent-subtle-line: var(--accent-subtle-line-dark);
+    --shadow-floating: var(--shadow-floating-dark);
+  }
+}
+
+:root:has(> head > meta[name='color-scheme'][content='light']),
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg-page: var(--bg-page-light);
+  --bg-profile: var(--bg-profile-light);
+  --surface: var(--surface-light);
+  --surface-solid: var(--surface-solid-light);
+  --dock-bg: var(--dock-bg-light);
+  --dock-active: var(--dock-active-light);
+  --text-primary: var(--text-primary-light);
+  --text-secondary: var(--text-secondary-light);
+  --text-muted: var(--text-muted-light);
+  --border: var(--border-light);
+  --border-strong: var(--border-strong-light);
+  --focus-ring: var(--focus-ring-light);
+  --accent-subtle-line: var(--accent-subtle-line-light);
+  --shadow-floating: var(--shadow-floating-light);
+}
+
+:root:has(> head > meta[name='color-scheme'][content='dark']),
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-page: var(--bg-page-dark);
+  --bg-profile: var(--bg-profile-dark);
+  --surface: var(--surface-dark);
+  --surface-solid: var(--surface-solid-dark);
+  --dock-bg: var(--dock-bg-dark);
+  --dock-active: var(--dock-active-dark);
+  --text-primary: var(--text-primary-dark);
+  --text-secondary: var(--text-secondary-dark);
+  --text-muted: var(--text-muted-dark);
+  --border: var(--border-dark);
+  --border-strong: var(--border-strong-dark);
+  --focus-ring: var(--focus-ring-dark);
+  --accent-subtle-line: var(--accent-subtle-line-dark);
+  --shadow-floating: var(--shadow-floating-dark);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --border-light: rgba(24, 26, 31, 0.45);
+    --border-dark: rgba(255, 255, 255, 0.65);
+    --text-secondary-light: #2b303a;
+    --text-secondary-dark: #ffffff;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    --border: CanvasText;
+    --focus-ring: Highlight;
+  }
+}
