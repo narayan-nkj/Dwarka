@@ -11,7 +11,7 @@ import { CityFallbackSvg } from './CityFallbackSvg';
 
 const DEFAULT_AZIMUTH = Math.PI / 4; // True 45deg isometric azimuth
 const DEFAULT_POLAR = Math.atan2(1, Math.SQRT2); // ~35.264deg true isometric elevation
-const CAM_SPHERE_RADIUS = 138;
+const CAM_SPHERE_RADIUS = 200;
 const BASE_FRUSTUM_HALF = 12.0;
 
 interface IslandAutoFit {
@@ -496,8 +496,8 @@ export const CityScene: React.FC = () => {
       frustumHalf * aspect,
       frustumHalf,
       -frustumHalf,
-      0.1,
-      420
+      -260,
+      700
     );
 
     const templeH = Math.max(8.0, ...cityModel.buildings.map((b) => b.buildingHeight));
