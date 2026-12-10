@@ -20,13 +20,75 @@ export const DWARKA_CONFIG = {
   AXIS_RATIO_X: 1.16,
   AXIS_RATIO_Z: 0.80,
 
-  /** Fixed central Royal Palace citadel courtyard half-size (never shrinks with k). */
-  PRECINCT_HALF_SIZE: 6.8,
+  /** Fixed central Royal Palace (Rajaprasada) precinct half-width (depth 1.25x, never shrinks with k). */
+  PRECINCT_HALF_SIZE: 7.4,
 
-  /** Central Royal Palace height multiplier relative to second-tallest civic landmark. */
-  TEMPLE_HEIGHT_MIN_MULT: 1.55,
-  TEMPLE_HEIGHT_MAX_MULT: 2.35,
-  TEMPLE_HEIGHT_TARGET_MULT: 1.88,
+  /** Royal Palace (Rajaprasada) reserved compound proportions & performance budgets. */
+  PALACE: {
+    name: 'Royal Palace (Rajaprasada)',
+    hallName: 'Rajasabha',
+    baseWidth: 14.0,
+    baseDepth: 17.5,
+    largeGrowMax: 1.15,
+    towerHeightMin: 13.8,
+    towerRatioVsNextMin: 2.0,
+    mainTempleMaxRatio: 0.78,
+    pavilionsCount: 16,
+    pavilionVariants: 4,
+    pointLightCountMax: 8,
+    budgetTrianglesMax: 120000,
+    budgetDrawCallsMax: 150,
+    tourDurationSec: 14.0,
+    aartiIntervalSec: 25.0,
+    aartiSweepSec: 4.0,
+    royalTokens: {
+      ivoryMarble: 0xf5ecdc,
+      sandstone: 0xdfb984,
+      deepMaroon: 0x782626,
+      saffron: 0xd97336,
+      warmGold: 0xe3a21a,
+    },
+  },
+
+  /** Vernacular, ward temples & atmospheric tunables for the rest of Dwarka. */
+  CITY_DETAIL: {
+    maxRedRoofFraction: 0.25,
+    wardTemplesMin: 3,
+    wardTemplesMax: 5,
+    nightFirefliesMax: 120,
+  },
+
+  /** Sudarshana Chakra Loader tunables & spin physics. */
+  LOADER: {
+    arms: 11,
+    mirror: false,
+    ticks: 108,
+    omegaMaxDeg: 450,
+    omegaHardCapDeg: 600,
+    gamma: 1.4,
+    lagSec: 0.35,
+    LOADER_MIN_MS: 1800,
+    regenShowDelayMs: 300,
+    SPIN_TRAIL: true,
+    PROGRESS_RING: true,
+    colors: {
+      bg: '#000000',
+      gold: '#E3A21A',
+      lightGold: '#F6C657',
+      deepGold: '#9A6A0C',
+      cream: '#F5E6B8',
+      glow: '#FFF4D6',
+      bladeBlack: '#0A0703',
+      petalLitInner: '#3A2508',
+      petalLitOuter: '#120B03',
+      ember: '#4A2E0A',
+    },
+  },
+
+  /** Central Royal Palace height multiplier relative to second-tallest landmark (>= 2.0x). */
+  TEMPLE_HEIGHT_MIN_MULT: 2.0,
+  TEMPLE_HEIGHT_MAX_MULT: 4.5,
+  TEMPLE_HEIGHT_TARGET_MULT: 2.25,
 
   /** Size class distribution & k ranges relative to base radius R (smooth, bounded variation). */
   SIZE_CLASSES: [
@@ -55,24 +117,24 @@ export const DWARKA_CONFIG = {
     rayCount: 0,
     rayMaxOpacity: 0.0,
     rayPeriodSec: 240.0,
-    lampMaxCount: 150,
+    lampMaxCount: 180,
     lampTwinkleMinHz: 0.2,
     lampTwinkleMaxHz: 0.6,
-    aartiIntervalSec: 20.0,
+    aartiIntervalSec: 25.0,
     aartiSweepSec: 4.0,
     flagFlutterDeg: 6.0,
     flagPeriodMinSec: 1.2,
     flagPeriodMaxSec: 2.0,
   },
 
-  /** Ambient ancient city life (chariots, cows, elephants, peacocks; zero humans). */
+  /** Ambient ancient city life (chariots, cows, elephants, peacocks, doves, butterflies; zero humans). */
   AMBIENT_LIFE: {
     enabled: true,
-    maxItems: 24,
+    maxItems: 30,
     maxChariots: 6,
     maxCows: 6,
     maxElephants: 4,
-    maxPeacocks: 4,
+    maxPeacocks: 6,
   },
 
   /** Sea ripple & ship motion tunables. */
@@ -149,6 +211,15 @@ export const FORBIDDEN_ARCHETYPES = [
   'plane',
   'lighthouse',
   'modern-pier',
+  'greek-order',
+  'roman-column',
+  'pediment',
+  'european-gable',
+  'dormer',
+  'onion-dome',
+  'minaret',
+  'human-figure',
+  'curtain-wall',
 ] as const;
 
 export type DwarkaArchetypeId =
@@ -166,6 +237,7 @@ export type DwarkaArchetypeId =
   | 'courtyard-house-c'
   | 'palace-wing'
   | 'hilltop-shrine'
+  | 'ward-temple'
   | 'watchtower-bastion'
   | 'secondary-kunda'
   | 'rest-house';
@@ -185,6 +257,7 @@ export const DWARKA_ARCHETYPE_REGISTRY: readonly DwarkaArchetypeId[] = [
   'courtyard-house-c',
   'palace-wing',
   'hilltop-shrine',
+  'ward-temple',
   'watchtower-bastion',
   'secondary-kunda',
   'rest-house',

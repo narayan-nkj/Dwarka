@@ -1,3 +1,4 @@
+import { isInsidePalacePrecinct, reservePalacePrecinct } from '../palace/precinct';
 import type { GitHubRepoRecord, IslandSizeCategory } from '../types/github';
 import { DWARKA_CONFIG, type DwarkaArchetypeId } from './config';
 import {
@@ -22,6 +23,7 @@ import type {
   DwarkaTreeKind,
   DwarkaTreeSpec,
   DwarkaZoneMarker,
+  WardTempleSpec,
 } from './types';
 
 export function hashString(s: string): number {
@@ -329,13 +331,15 @@ export function validateDwarkaPlan(plan: DwarkaPlan): PlanValidationResult {
         break;
       }
       if (a.isLandmark && b.isLandmark) {
-        const minSep =
-          DWARKA_CONFIG.LANDMARK_SPACING_MULT *
-          Math.max(footprintRadius(a.width, a.depth), footprintRadius(b.width, b.depth));
-        const d = Math.hypot(a.x - b.x, a.z - b.z);
-        if (d < minSep) {
-          reasons.push(`Landmark spacing ${a.id}-${b.id}: ${d.toFixed(2)} < ${minSep.toFixed(2)}`);
-          break;
+        if (a.archetype !== 'royal-palace' && b.archetype !== 'royal-palace') {
+          const minSep =
+            DWARKA_CONFIG.LANDMARK_SPACING_MULT *
+            Math.max(footprintRadius(a.width, a.depth), footprintRadius(b.width, b.depth));
+          const d = Math.hypot(a.x - b.x, a.z - b.z);
+          if (d < minSep) {
+            reasons.push(`Landmark spacing ${a.id}-${b.id}: ${d.toFixed(2)} < ${minSep.toFixed(2)}`);
+            break;
+          }
         }
       }
     }
@@ -506,32 +510,36 @@ function buildPlanAttempt(
   const wardGridRotationRad = (rng() - 0.5) * 2 * ((12 * Math.PI) / 180);
   const wardCount = Math.max(4, Math.min(9, Math.round(4 + 5 * ((k - 0.78) / 0.50))));
 
-  // 4. Zone 1: Main Temple Precinct (center, elevated Sacred Acropolis terrace)
-  const templeOffsetMag = Math.min(2.2, R * 0.05) * (rng() * 0.8);
+  // 4. Zone 1: Reserved Central Royal Palace Precinct (Rajaprasada — reserved FIRST at center facing Harbour)
+  const templeOffsetMag = Math.min(2.0, R * 0.04) * (rng() * 0.5);
   const templeOffsetAng = rng() * Math.PI * 2;
   const precinctCx = Number((Math.cos(templeOffsetAng) * templeOffsetMag).toFixed(2));
   const precinctCz = Number((Math.sin(templeOffsetAng) * templeOffsetMag).toFixed(2));
-  const halfP = DWARKA_CONFIG.PRECINCT_HALF_SIZE;
+  const palacePrecinct = reservePalacePrecinct(precinctCx, precinctCz, hDir, k);
+  const halfP = Math.max(palacePrecinct.width, palacePrecinct.depth) * 0.5;
+  const halfPW = palacePrecinct.width * 0.5;
+  const halfPD = palacePrecinct.depth * 0.5;
 
-  const plazaDist = halfP + 2.3;
+  const plazaDist = halfPD + 1.4;
   const plazaPos: [number, number] = [
     Number((precinctCx + hDir[0] * plazaDist).toFixed(2)),
     Number((precinctCz + hDir[1] * plazaDist).toFixed(2)),
   ];
 
-  // Unified elevated stone Acropolis terrace surrounding Precinct & Chakra Plaza
+  // Unified elevated Royal Citadel stone terrace cleanly surrounding the reserved Palace Precinct
   const acropolisElevation = DWARKA_CONFIG.ACROPOLIS_ELEVATION;
-  const acroPad = halfP + 1.05;
-  const acroPlazaForward = plazaDist + 2.45;
+  const acroPadW = halfPW + 0.85;
+  const acroPadD = halfPD + 0.85;
+  const acroPlazaForward = plazaDist + 1.85;
   const acropolisPolygon: Array<[number, number]> = [
-    [Number((precinctCx + (hDir[0] * acroPlazaForward + rDir[0] * (halfP * 0.86))).toFixed(2)), Number((precinctCz + (hDir[1] * acroPlazaForward + rDir[1] * (halfP * 0.86))).toFixed(2))],
-    [Number((precinctCx + (hDir[0] * (acroPad + 1.1) + rDir[0] * acroPad)).toFixed(2)), Number((precinctCz + (hDir[1] * (acroPad + 1.1) + rDir[1] * acroPad)).toFixed(2))],
-    [Number((precinctCx + (oppDir[0] * acroPad + rDir[0] * acroPad)).toFixed(2)), Number((precinctCz + (oppDir[1] * acroPad + rDir[1] * acroPad)).toFixed(2))],
-    [Number((precinctCx + (oppDir[0] * (acroPad + 0.5) + rDir[0] * (halfP * 0.75))).toFixed(2)), Number((precinctCz + (oppDir[1] * (acroPad + 0.5) + rDir[1] * (halfP * 0.75))).toFixed(2))],
-    [Number((precinctCx + (oppDir[0] * (acroPad + 0.5) + fourthDir[0] * (halfP * 0.75))).toFixed(2)), Number((precinctCz + (oppDir[1] * (acroPad + 0.5) + fourthDir[1] * (halfP * 0.75))).toFixed(2))],
-    [Number((precinctCx + (oppDir[0] * acroPad + fourthDir[0] * acroPad)).toFixed(2)), Number((precinctCz + (oppDir[1] * acroPad + fourthDir[1] * acroPad)).toFixed(2))],
-    [Number((precinctCx + (hDir[0] * (acroPad + 1.1) + fourthDir[0] * acroPad)).toFixed(2)), Number((precinctCz + (hDir[1] * (acroPad + 1.1) + fourthDir[1] * acroPad)).toFixed(2))],
-    [Number((precinctCx + (hDir[0] * acroPlazaForward + fourthDir[0] * (halfP * 0.86))).toFixed(2)), Number((precinctCz + (hDir[1] * acroPlazaForward + fourthDir[1] * (halfP * 0.86))).toFixed(2))],
+    [Number((precinctCx + (hDir[0] * acroPlazaForward + rDir[0] * (halfPW * 0.65))).toFixed(2)), Number((precinctCz + (hDir[1] * acroPlazaForward + rDir[1] * (halfPW * 0.65))).toFixed(2))],
+    [Number((precinctCx + (hDir[0] * acroPadD + rDir[0] * acroPadW)).toFixed(2)), Number((precinctCz + (hDir[1] * acroPadD + rDir[1] * acroPadW)).toFixed(2))],
+    [Number((precinctCx + (oppDir[0] * acroPadD + rDir[0] * acroPadW)).toFixed(2)), Number((precinctCz + (oppDir[1] * acroPadD + rDir[1] * acroPadW)).toFixed(2))],
+    [Number((precinctCx + (oppDir[0] * (acroPadD + 0.45) + rDir[0] * (halfPW * 0.7))).toFixed(2)), Number((precinctCz + (oppDir[1] * (acroPadD + 0.45) + rDir[1] * (halfPW * 0.7))).toFixed(2))],
+    [Number((precinctCx + (oppDir[0] * (acroPadD + 0.45) + fourthDir[0] * (halfPW * 0.7))).toFixed(2)), Number((precinctCz + (oppDir[1] * (acroPadD + 0.45) + fourthDir[1] * (halfPW * 0.7))).toFixed(2))],
+    [Number((precinctCx + (oppDir[0] * acroPadD + fourthDir[0] * acroPadW)).toFixed(2)), Number((precinctCz + (oppDir[1] * acroPadD + fourthDir[1] * acroPadW)).toFixed(2))],
+    [Number((precinctCx + (hDir[0] * acroPadD + fourthDir[0] * acroPadW)).toFixed(2)), Number((precinctCz + (hDir[1] * acroPadD + fourthDir[1] * acroPadW)).toFixed(2))],
+    [Number((precinctCx + (hDir[0] * acroPlazaForward + fourthDir[0] * (halfPW * 0.65))).toFixed(2)), Number((precinctCz + (hDir[1] * acroPlazaForward + fourthDir[1] * (halfPW * 0.65))).toFixed(2))],
   ];
 
   const elevAt = (x: number, z: number) =>
@@ -540,21 +548,11 @@ function buildPlanAttempt(
   const precinct: DwarkaPrecinctSpec = {
     center: [precinctCx, precinctCz],
     halfSize: halfP,
-    plinthWidth: 4.4,
+    plinthWidth: palacePrecinct.width,
     plazaPos,
     plazaRadius: 2.0,
-    toranas: [
-      { x: precinctCx, z: precinctCz + halfP, rotationY: 0 },
-      { x: precinctCx, z: precinctCz - halfP, rotationY: Math.PI },
-      { x: precinctCx + halfP, z: precinctCz, rotationY: Math.PI / 2 },
-      { x: precinctCx - halfP, z: precinctCz, rotationY: -Math.PI / 2 },
-    ],
-    cornerShrines: [
-      { x: Number((precinctCx - halfP * 0.72).toFixed(2)), z: Number((precinctCz - halfP * 0.72).toFixed(2)), size: 1.0, height: 1.55 },
-      { x: Number((precinctCx + halfP * 0.72).toFixed(2)), z: Number((precinctCz - halfP * 0.72).toFixed(2)), size: 1.0, height: 1.55 },
-      { x: Number((precinctCx - halfP * 0.72).toFixed(2)), z: Number((precinctCz + halfP * 0.72).toFixed(2)), size: 1.0, height: 1.55 },
-      { x: Number((precinctCx + halfP * 0.72).toFixed(2)), z: Number((precinctCz + halfP * 0.72).toFixed(2)), size: 1.0, height: 1.55 },
-    ],
+    toranas: [],
+    cornerShrines: [],
   };
 
   // 5. Avenue Graph & Gates (4 primary cardinal gates + 2 secondary when k > 1.1)
@@ -867,6 +865,9 @@ function buildPlanAttempt(
     checkAvenueOverlap = true
   ): boolean => {
     if (!isInsideWallOrQuay(x, z, wallPolygon, harbour, allowQuay)) return false;
+    if (!isLandmark && isInsidePalacePrecinct(x, z, palacePrecinct, Math.max(w, d) * 0.5 + 0.6)) {
+      return false;
+    }
     // Prevent non-precinct buildings from straddling the Acropolis terrace wall step
     if (!isLandmark && Math.abs(signedDistPoly(x, z, acropolisPolygon)) < Math.max(w, d) * 0.52 + 0.4) {
       return false;
@@ -911,8 +912,8 @@ function buildPlanAttempt(
     return true;
   };
 
-  const reservedHeroSpots: Array<{ x: number; z: number; w: number; d: number; rotY: number }> = [
-    { x: precinctCx, z: precinctCz, w: 8.6, d: 7.8, rotY: Math.atan2(hDir[0], hDir[1]) },
+  const reservedHeroSpots: Array<{ x: number; z: number; w: number; d: number; rotY: number; isPrecinct?: boolean }> = [
+    { x: precinctCx, z: precinctCz, w: palacePrecinct.width, d: palacePrecinct.depth, rotY: palacePrecinct.rotationY, isPrecinct: true },
     { x: beaconPos[0], z: beaconPos[1], w: 1.5, d: 1.5, rotY: quayAngle },
     { x: seaGate.x, z: seaGate.z, w: 3.4, d: 1.8, rotY: seaGate.rotationY },
   ];
@@ -928,18 +929,21 @@ function buildPlanAttempt(
     rotY: number,
     _isLandmark: boolean
   ): [number, number] => {
-    const distScales = [1.0, 0.88, 0.76, 1.1, 0.65];
-    const sideOpts = [baseSide, -baseSide, baseSide * 1.25, -baseSide * 1.25];
+    const distScales = [1.0, 0.92, 0.82, 1.08, 1.16, 0.72];
+    const sideOpts = [baseSide, -baseSide, baseSide * 1.35, -baseSide * 1.35];
     for (const ds of distScales) {
       for (const sd of sideOpts) {
         const cx = Number((precinctCx + axisDir[0] * baseDist * ds + perpDir[0] * perpOffset * sd).toFixed(2));
         const cz = Number((precinctCz + axisDir[1] * baseDist * ds + perpDir[1] * perpOffset * sd).toFixed(2));
-        if (Math.hypot(cx - precinctCx, cz - precinctCz) < halfP + 2.6) continue;
-        if (signedDistPoly(cx, cz, acropolisPolygon) < Math.max(w, d) * 0.42 + 0.5) continue;
+        if (isInsidePalacePrecinct(cx, cz, palacePrecinct, Math.max(w, d) * 0.52 + 0.8)) continue;
+        if (signedDistPoly(cx, cz, acropolisPolygon) < Math.max(w, d) * 0.45 + 0.55) continue;
         if (
           isInsideWallOrQuay(cx, cz, wallPolygon, harbour, false) &&
           signedDistPoly(cx, cz, wallPolygon) <= -Math.max(w, d) * 0.48 &&
           !reservedHeroSpots.some((ex) => {
+            if (ex.isPrecinct) {
+              return footprintsOverlap(cx, cz, w, d, rotY, ex.x, ex.z, ex.w, ex.d, ex.rotY, 0.8);
+            }
             const minSep =
               DWARKA_CONFIG.LANDMARK_SPACING_MULT *
               Math.max(footprintRadius(w, d), footprintRadius(ex.w, ex.d));
@@ -954,8 +958,8 @@ function buildPlanAttempt(
         }
       }
     }
-    const fx = Number((precinctCx + axisDir[0] * baseDist * 0.8 + perpDir[0] * perpOffset * baseSide).toFixed(2));
-    const fz = Number((precinctCz + axisDir[1] * baseDist * 0.8 + perpDir[1] * perpOffset * baseSide).toFixed(2));
+    const fx = Number((precinctCx + axisDir[0] * Math.max(baseDist, halfP + 3.2) + perpDir[0] * perpOffset * baseSide).toFixed(2));
+    const fz = Number((precinctCz + axisDir[1] * Math.max(baseDist, halfP + 3.2) + perpDir[1] * perpOffset * baseSide).toFixed(2));
     reservedHeroSpots.push({ x: fx, z: fz, w, d, rotY });
     return [fx, fz];
   };
@@ -1055,13 +1059,13 @@ function buildPlanAttempt(
     switch (archetype) {
       case 'royal-palace':
         return {
-          w: 7.8 + normLog * 0.85,
-          d: 6.9 + normLog * 0.75,
-          h: 6.8 + normLog * 0.9,
+          w: palacePrecinct.width,
+          d: palacePrecinct.depth,
+          h: Math.max(DWARKA_CONFIG.PALACE.towerHeightMin, 14.5 + normLog * 1.8),
           storeys: 3,
           x: precinctCx,
           z: precinctCz,
-          rotY: Math.atan2(hDir[0], hDir[1]),
+          rotY: palacePrecinct.rotationY,
           allowQuay: false,
           nodeId: 'precinct-center',
         };
@@ -1069,7 +1073,7 @@ function buildPlanAttempt(
         return {
           w: 3.6 + normLog * 0.35,
           d: 2.9 + normLog * 0.3,
-          h: 2.8 + normLog * 0.55,
+          h: 3.4 + normLog * 0.85,
           storeys: 2,
           x: royalWingPos[0],
           z: royalWingPos[1],
@@ -1079,9 +1083,9 @@ function buildPlanAttempt(
         };
       case 'sudharma-sabha':
         return {
-          w: 3.8 + normLog * 0.3,
-          d: 3.1 + normLog * 0.3,
-          h: 3.2 + normLog * 0.6,
+          w: 4.1 + normLog * 0.3,
+          d: 3.3 + normLog * 0.3,
+          h: 4.0 + normLog * 0.9,
           storeys: 2,
           x: sudharmaPos[0],
           z: sudharmaPos[1],
@@ -1093,7 +1097,7 @@ function buildPlanAttempt(
         return {
           w: 1.55,
           d: 1.55,
-          h: 4.1 + normLog * 0.85,
+          h: 4.6 + normLog * 1.1,
           storeys: 3,
           x: beaconPos[0],
           z: beaconPos[1],
@@ -1239,14 +1243,24 @@ function buildPlanAttempt(
     });
   }
 
-  // Enforce central Royal Palace height as the clear city crown (1.55..2.35x next tallest)
+  // Enforce central Royal Palace spire as the tallest crown (>= 2.0x next tallest)
   const centralPalace = buildings.find((b) => b.archetype === 'royal-palace');
   if (centralPalace) {
     const others = buildings.filter((b) => b.id !== centralPalace.id && (b.isLandmark || b.zone <= 4));
-    const maxOtherH = Math.max(3.6, ...others.map((b) => b.height));
+    const maxOtherH = Math.max(4.4, ...others.map((b) => b.height));
     centralPalace.height = Number(
-      (maxOtherH * DWARKA_CONFIG.TEMPLE_HEIGHT_TARGET_MULT).toFixed(2)
+      Math.max(
+        DWARKA_CONFIG.PALACE.towerHeightMin,
+        maxOtherH * DWARKA_CONFIG.TEMPLE_HEIGHT_TARGET_MULT
+      ).toFixed(2)
     );
+    // Keep any secondary shrine/temple strictly <= 78% of Palace spire and outside precinct
+    const maxTempleCap = centralPalace.height * DWARKA_CONFIG.PALACE.mainTempleMaxRatio;
+    for (const b of buildings) {
+      if (b.id !== centralPalace.id && b.archetype === 'hilltop-shrine' && b.height > maxTempleCap) {
+        b.height = Number(maxTempleCap.toFixed(2));
+      }
+    }
   }
 
   // Add Granary on the Harbour Quay (if clear)
@@ -1642,6 +1656,61 @@ function buildPlanAttempt(
     }
   }
 
+  // 9B. Secondary Ward Nagara Temples + Stepped Kundas + Deepastambhas (Part B3, 3..5 scaled with k)
+  // Placed BEFORE extra infill courtyard houses so all wards keep prime corner sites
+  const wardTemples: WardTempleSpec[] = [];
+  const wardTempleTarget = Math.max(
+    DWARKA_CONFIG.CITY_DETAIL.wardTemplesMin,
+    Math.min(DWARKA_CONFIG.CITY_DETAIL.wardTemplesMax, Math.round(3 + (k - 0.78) * 4))
+  );
+  const candPool = [
+    ...wardCandidates,
+    ...activeWards.map((aw) => ({ x: aw.x + cosW * 2.2, z: aw.z - sinW * 2.2, dist: Math.hypot(aw.x, aw.z) })),
+  ];
+  for (let a = 0; a < 24; a++) {
+    const ang = (a / 24) * Math.PI * 2;
+    const rr = halfP + 3.6 + (a % 3) * 3.8;
+    candPool.push({
+      x: Number((precinctCx + Math.cos(ang) * rr * DWARKA_CONFIG.AXIS_RATIO_X).toFixed(2)),
+      z: Number((precinctCz + Math.sin(ang) * rr * DWARKA_CONFIG.AXIS_RATIO_Z).toFixed(2)),
+      dist: rr,
+    });
+  }
+  for (let pass = 0; pass < 3 && wardTemples.length < wardTempleTarget; pass++) {
+    const minSep = pass === 0 ? 7.2 : pass === 1 ? 4.5 : 3.2;
+    for (let i = 0; i < candPool.length && wardTemples.length < wardTempleTarget; i++) {
+      const cand = candPool[i];
+      if (isInsidePalacePrecinct(cand.x, cand.z, palacePrecinct, pass === 0 ? 2.8 : 1.1)) continue;
+      if (wardTemples.some((t) => Math.hypot(t.x - cand.x, t.z - cand.z) < minSep)) continue;
+      if (!canPlaceBuilding(cand.x, cand.z, 1.85, 1.85, 0, false, false, pass < 2)) continue;
+      let kx = Number((cand.x + cosW * 1.65).toFixed(2));
+      let kz = Number((cand.z + sinW * 1.65).toFixed(2));
+      if (signedDistPoly(kx, kz, wallPolygon) > -1.3 || isInsidePalacePrecinct(kx, kz, palacePrecinct, 0.9)) {
+        kx = Number((cand.x - cosW * 1.65).toFixed(2));
+        kz = Number((cand.z - sinW * 1.65).toFixed(2));
+      }
+      if (signedDistPoly(kx, kz, wallPolygon) > -1.0 || isInsidePalacePrecinct(kx, kz, palacePrecinct, 0.7)) continue;
+      const lx = Number((cand.x - cosW * 1.1).toFixed(2));
+      const lz = Number((cand.z + sinW * 1.0).toFixed(2));
+      wardTemples.push({
+        id: `ward-temple-${wardTemples.length}`,
+        x: Number(cand.x.toFixed(2)),
+        z: Number(cand.z.toFixed(2)),
+        rotationY: wardGridRotationRad + (wardTemples.length % 4) * (Math.PI * 0.5),
+        variant: (wardTemples.length % 3) as 0 | 1 | 2,
+        kundaX: kx,
+        kundaZ: kz,
+        lampX: lx,
+        lampZ: lz,
+      });
+    }
+  }
+  // Reserve ward temple footprints so infill courtyard houses never overlap them
+  for (const wt of wardTemples) {
+    reservedHeroSpots.push({ x: wt.x, z: wt.z, w: 2.3, d: 2.3, rotY: wt.rotationY });
+    reservedHeroSpots.push({ x: wt.kundaX, z: wt.kundaZ, w: 1.6, d: 1.6, rotY: wt.rotationY });
+  }
+
   // Additional courtyard houses filling urban neighborhood pockets scaled with k
   const extraTarget = Math.round(68 + 82 * ((k - 0.78) / 0.50));
   let infillPlaced = 0;
@@ -1650,6 +1719,7 @@ function buildPlanAttempt(
     const rad = halfP + 4.2 + rng() * (rEff * 0.72);
     const hx = Number((precinctCx + Math.cos(ang) * rad * DWARKA_CONFIG.AXIS_RATIO_X).toFixed(2));
     const hz = Number((precinctCz + Math.sin(ang) * rad * DWARKA_CONFIG.AXIS_RATIO_Z).toFixed(2));
+    if (wardTemples.some((wt) => Math.hypot(hx - wt.x, hz - wt.z) < 2.2 || Math.hypot(hx - wt.kundaX, hz - wt.kundaZ) < 1.8)) continue;
     const roll = rng();
     const arch: DwarkaArchetypeId =
       roll < 0.4 ? 'courtyard-house-a' : roll < 0.78 ? 'courtyard-house-b' : 'courtyard-house-c';
@@ -1987,8 +2057,8 @@ function buildPlanAttempt(
   const wallMarkerPt = wallPolygon[Math.floor(wallPolygon.length * 0.35)] ?? wallPolygon[0];
 
   const zoneMarkers: DwarkaZoneMarker[] = [
-    { zoneNumber: 1, label: 'Royal Palace', x: precinctCx, z: precinctCz },
-    { zoneNumber: 2, label: 'Assembly & Royal Wing', x: sudharmaPos[0], z: sudharmaPos[1] },
+    { zoneNumber: 1, label: 'Royal Palace (Rajaprasada)', x: precinctCx, z: precinctCz },
+    { zoneNumber: 2, label: 'Rajasabha & Wing', x: sudharmaPos[0], z: sudharmaPos[1] },
     {
       zoneNumber: 3,
       label: 'Residential Quarters',
@@ -2013,6 +2083,7 @@ function buildPlanAttempt(
   for (const ba of bastions) ba.y = elevAt(ba.x, ba.z);
   for (const p of props) p.y = elevAt(p.x, p.z);
   for (const t of trees) t.y = elevAt(t.x, t.z);
+  for (const wt of wardTemples) wt.y = elevAt(wt.x, wt.z);
   for (const lp of lampPositions) {
     lp.y = Number((lp.y + elevAt(lp.x, lp.z)).toFixed(3));
   }
@@ -2033,6 +2104,8 @@ function buildPlanAttempt(
     bastions,
     gates,
     precinct,
+    palacePrecinct,
+    wardTemples,
     harbour,
     avenues,
     avenueGraph,

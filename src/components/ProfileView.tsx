@@ -1,6 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { DISTRICT_LABELS, formatBuildingCategory } from '../data/cityModel';
 import { DWARKA_CONFIG } from '../dwarka/config';
+import { triggerLoaderExit } from '../loader/exit';
+import { loaderProgress } from '../loader/progress';
 import { usePortfolio } from '../state/PortfolioContext';
 import { IconExternal, IconGitHub } from './Icons';
 import { formatCodeSize } from './ProjectCard';
@@ -9,6 +11,16 @@ import { TechBadgeIcon } from './TechIcons';
 export const ProfileView: React.FC = () => {
   const { profile, cityModel, syncState, focusBuildingFromDirectory, setViewMode } =
     usePortfolio();
+
+  useEffect(() => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        loaderProgress.setStage('assets', 1);
+        loaderProgress.setStage('gpuCompile', 1);
+        loaderProgress.markFirstFrameRendered(() => triggerLoaderExit());
+      });
+    });
+  }, []);
 
   const repoBuildings = useMemo(
     () =>

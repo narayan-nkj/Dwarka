@@ -38,11 +38,14 @@ export function buildDwarkaAmbientLife(
     const g = new THREE.Group();
 
     if (item.kind === 'chariot') {
-      // Ceremonial timber & gold chariot (ratha)
+      // Ceremonial driverless two-wheeled timber & gold chariot (ratha) drawn by a sculpted horse
       addEdgeMesh(g, new THREE.BoxGeometry(0.28, 0.16, 0.24), 0, 0.16, 0, mats.gold, mats.edgeMat, track, 28);
       addEdgeMesh(g, new THREE.CylinderGeometry(0.11, 0.11, 0.04, 10), 0, 0.11, -0.15, mats.timber, mats.edgeMat, track, 36, undefined, true);
       addEdgeMesh(g, new THREE.CylinderGeometry(0.11, 0.11, 0.04, 10), 0, 0.11, 0.15, mats.timber, mats.edgeMat, track, 36, undefined, true);
-      addEdgeMesh(g, new THREE.BoxGeometry(0.24, 0.03, 0.03), 0.24, 0.13, 0, mats.timber, mats.edgeMat, track, 30);
+      addEdgeMesh(g, new THREE.BoxGeometry(0.26, 0.03, 0.03), 0.24, 0.13, 0, mats.timber, mats.edgeMat, track, 30);
+      // Lead horse silhouette in front of shafts (zero driver / human figure)
+      addEdgeMesh(g, new THREE.BoxGeometry(0.24, 0.12, 0.10), 0.42, 0.15, 0, mats.ivoryStone, mats.edgeMat, track, 30);
+      addEdgeMesh(g, new THREE.BoxGeometry(0.08, 0.14, 0.08), 0.51, 0.24, 0, mats.ivoryStone, mats.edgeMat, track, 30);
     } else if (item.kind === 'elephant') {
       addEdgeMesh(g, new THREE.BoxGeometry(0.38, 0.24, 0.22), 0, 0.2, 0, eleMat, mats.edgeMat, track, 28);
       addEdgeMesh(g, new THREE.BoxGeometry(0.16, 0.1, 0.18), 0, 0.34, 0, mats.saffron, mats.edgeMat, track, 28);

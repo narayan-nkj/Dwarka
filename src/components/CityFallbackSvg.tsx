@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DISTRICT_LABELS } from '../data/cityModel';
 import { DWARKA_2D_LEGEND, getPlan2DZoneMarkers } from '../dwarka/plan2d';
+import { triggerLoaderExit } from '../loader/exit';
+import { loaderProgress } from '../loader/progress';
 import { usePortfolio } from '../state/PortfolioContext';
 import type { CityDistrict } from '../types/github';
 import { formatCodeSize } from './ProjectCard';
@@ -62,7 +64,14 @@ export const CityFallbackSvg: React.FC<{ reason: 'webgl' | 'low-power' }> = ({ r
   const [labelsVisible, setLabelsVisible] = useState(false);
 
   useEffect(() => {
-    const id = requestAnimationFrame(() => setLabelsVisible(true));
+    const id = requestAnimationFrame(() => {
+      setLabelsVisible(true);
+      requestAnimationFrame(() => {
+        loaderProgress.setStage('assets', 1);
+        loaderProgress.setStage('gpuCompile', 1);
+        loaderProgress.markFirstFrameRendered(() => triggerLoaderExit());
+      });
+    });
     return () => cancelAnimationFrame(id);
   }, []);
 

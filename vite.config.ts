@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { buildChakra } from './src/loader/buildChakra';
+import { renderLoaderShellHtml } from './src/loader/inlineShell';
 
 function dwarkaBlocklistGuardPlugin(): Plugin {
   return {
@@ -29,8 +31,52 @@ function dwarkaBlocklistGuardPlugin(): Plugin {
   };
 }
 
+function dwarkaLoaderAndEmblemPlugin(): Plugin {
+  const ogEmblemSvg = buildChakra({
+    N: 11,
+    size: 512,
+    detail: 2,
+    includeRing: false,
+    includeTrail: false,
+  }).replace(
+    '<svg ',
+    '<svg style="background:#000000" '
+  );
+
+  return {
+    name: 'dwarka-loader-and-emblem',
+    transformIndexHtml(html) {
+      const faviconSvg = buildChakra({
+        N: 8,
+        size: 64,
+        detail: 1,
+        includeRing: false,
+        includeTrail: false,
+      });
+      const faviconDataUri = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
+      const loaderHtml = renderLoaderShellHtml();
+      return html
+        .replace('__DWARKA_FAVICON_HREF__', faviconDataUri)
+        .replace('<!--__DWARKA_LOADER_SHELL__-->', loaderHtml);
+    },
+    configureServer(server) {
+      server.middlewares.use('/og-dwarka.svg', (_req, res) => {
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.end(ogEmblemSvg);
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'og-dwarka.svg',
+        source: ogEmblemSvg,
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), dwarkaBlocklistGuardPlugin()],
+  plugins: [react(), dwarkaBlocklistGuardPlugin(), dwarkaLoaderAndEmblemPlugin()],
   build: {
     target: 'esnext',
     rollupOptions: {

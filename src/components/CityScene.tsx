@@ -1,10 +1,18 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { updateCityAtmosphere } from '../city/atmosphere';
+import { updateFestiveDressing } from '../city/festive';
+import { updateHarbourLife } from '../city/harbourLife';
 import { updateDwarkaAmbientLife } from '../dwarka/ambient';
 import { triggerDivineFocusPulse, updateDwarkaDivineLayer } from '../dwarka/divine';
 import { getElevationAt } from '../dwarka/plan';
 import { updateDwarkaSea } from '../dwarka/sea';
 import { updateDwarkaShips } from '../dwarka/ships';
+import { triggerLoaderExit } from '../loader/exit';
+import { loaderProgress } from '../loader/progress';
+import { updatePalaceAnimation } from '../palace/animation';
+import { createProceduralEnvMap } from '../palace/materials';
+import { createPalaceTourController, PALACE_LABEL_ANCHORS } from '../palace/tour';
 import { buildIsometricCity, getPalette, type AnimatedRefs } from '../scene/cityBuilder';
 import { usePortfolio } from '../state/PortfolioContext';
 import { CityFallbackSvg } from './CityFallbackSvg';
@@ -135,23 +143,35 @@ export const CityScene: React.FC = () => {
   } = usePortfolio();
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const [inPalaceView, setInPalaceView] = useState(false);
+  const palaceLabelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  const tourCtrlRef = useRef(createPalaceTourController());
+  const dollyRef = useRef<{ active: boolean; elapsed: number; baseZoom: number }>({
+    active: false,
+    elapsed: 0,
+    baseZoom: 1,
+  });
   const stateRef = useRef({
     viewMode,
+    cameraPreset,
     resolvedTheme,
     activeBuildingId,
     selectedBuildingId,
     districtFilter,
     motionPaused,
     prefersReducedMotion,
+    inPalaceView,
   });
   stateRef.current = {
     viewMode,
+    cameraPreset,
     resolvedTheme,
     activeBuildingId,
     selectedBuildingId,
     districtFilter,
     motionPaused,
     prefersReducedMotion,
+    inPalaceView,
   };
 
   const maxTempleH = Math.max(
@@ -212,6 +232,8 @@ export const CityScene: React.FC = () => {
 
   useEffect(() => {
     if (recenterNonce === 0) return;
+    tourCtrlRef.current.cancel();
+    setInPalaceView(false);
     const ctrl = cameraCtrlRef.current;
     ctrl.desiredTarget.copy(ctrl.fitTarget);
     ctrl.desiredZoom = ctrl.fitZoom;
@@ -232,22 +254,32 @@ export const CityScene: React.FC = () => {
     const ctrl = cameraCtrlRef.current;
     ctrl.velocity.set(0, 0);
     if (cameraPreset === 'island') {
+      tourCtrlRef.current.cancel();
+      setInPalaceView(false);
       ctrl.desiredTarget.copy(ctrl.fitTarget);
       ctrl.desiredZoom = ctrl.fitZoom;
       ctrl.desiredAzimuth = DEFAULT_AZIMUTH;
       ctrl.desiredPolar = DEFAULT_POLAR;
     } else if (cameraPreset === 'district') {
+      tourCtrlRef.current.cancel();
+      setInPalaceView(false);
       ctrl.desiredTarget.set(0, 0.5, 0);
       ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 2.25, ctrl.minZoom, ctrl.maxZoom);
       ctrl.desiredAzimuth = DEFAULT_AZIMUTH;
       ctrl.desiredPolar = DEFAULT_POLAR;
     } else if (cameraPreset === 'palace') {
+      setInPalaceView(true);
       const [pcx, pcz] = cityModel.dwarkaPlan.precinct.center;
-      ctrl.desiredTarget.set(pcx, 3.2, pcz + 0.3);
-      ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 3.1, ctrl.minZoom, ctrl.maxZoom);
-      ctrl.desiredAzimuth = Math.PI * 0.28;
-      ctrl.desiredPolar = 0.48;
+      const jumpToFinalPalace = () => {
+        ctrl.desiredTarget.set(pcx, 4.8, pcz - 0.6);
+        ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 2.45, ctrl.minZoom, ctrl.maxZoom);
+        ctrl.desiredAzimuth = Math.PI * 0.28;
+        ctrl.desiredPolar = 0.48;
+      };
+      tourCtrlRef.current.start(stateRef.current.prefersReducedMotion, jumpToFinalPalace);
     } else {
+      tourCtrlRef.current.cancel();
+      setInPalaceView(false);
       ctrl.desiredTarget.set(0, 1.0, 0);
       ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 4.4, ctrl.minZoom, ctrl.maxZoom);
       ctrl.desiredAzimuth = DEFAULT_AZIMUTH;
@@ -284,30 +316,44 @@ export const CityScene: React.FC = () => {
       }
       const ctrl = cameraCtrlRef.current;
       if (e.key === 'r' || e.key === 'R') {
+        tourCtrlRef.current.cancel();
+        setInPalaceView(false);
         ctrl.desiredTarget.copy(ctrl.fitTarget);
         ctrl.desiredZoom = ctrl.fitZoom;
         ctrl.desiredAzimuth = DEFAULT_AZIMUTH;
         ctrl.desiredPolar = DEFAULT_POLAR;
         ctrl.velocity.set(0, 0);
       } else if (e.key === '=' || e.key === '+') {
+        tourCtrlRef.current.cancel();
         ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.desiredZoom * 1.25, ctrl.minZoom, ctrl.maxZoom);
       } else if (e.key === '-' || e.key === '_') {
+        tourCtrlRef.current.cancel();
         ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.desiredZoom * 0.8, ctrl.minZoom, ctrl.maxZoom);
       } else if (e.key === '1') {
+        tourCtrlRef.current.cancel();
+        setInPalaceView(false);
         ctrl.desiredTarget.copy(ctrl.fitTarget);
         ctrl.desiredZoom = ctrl.fitZoom;
       } else if (e.key === '2') {
+        tourCtrlRef.current.cancel();
+        setInPalaceView(false);
         ctrl.desiredTarget.set(0, 0.5, 0);
         ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 2.25, ctrl.minZoom, ctrl.maxZoom);
       } else if (e.key === '3') {
+        tourCtrlRef.current.cancel();
+        setInPalaceView(false);
         ctrl.desiredTarget.set(0, 1.0, 0);
         ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 4.4, ctrl.minZoom, ctrl.maxZoom);
       } else if (e.key === '4' || e.key === 'p' || e.key === 'P' || e.key === 't' || e.key === 'T') {
+        setInPalaceView(true);
         const [pcx, pcz] = cityModel.dwarkaPlan.precinct.center;
-        ctrl.desiredTarget.set(pcx, 3.2, pcz + 0.3);
-        ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 3.1, ctrl.minZoom, ctrl.maxZoom);
-        ctrl.desiredAzimuth = Math.PI * 0.28;
-        ctrl.desiredPolar = 0.48;
+        const jumpPalace = () => {
+          ctrl.desiredTarget.set(pcx, 4.8, pcz - 0.6);
+          ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 2.45, ctrl.minZoom, ctrl.maxZoom);
+          ctrl.desiredAzimuth = Math.PI * 0.28;
+          ctrl.desiredPolar = 0.48;
+        };
+        tourCtrlRef.current.start(stateRef.current.prefersReducedMotion, jumpPalace);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -440,6 +486,25 @@ export const CityScene: React.FC = () => {
       );
     }
 
+    if (refs.wallNicheLamps) {
+      refs.wallNicheLamps.visible = isDark;
+    }
+    updateFestiveDressing(refs.festive, isDark);
+    if (refs.palaceMats) {
+      const nextEnv = createProceduralEnvMap(renderer, isDark);
+      const oldEnv = refs.palaceMats.envMap;
+      if (nextEnv) {
+        refs.palaceMats.envMap = nextEnv;
+        refs.palaceMats.gold.envMap = nextEnv;
+        refs.palaceMats.ivoryMarble.envMap = nextEnv;
+        refs.palaceMats.deepMaroon.envMap = nextEnv;
+        refs.palaceMats.gold.needsUpdate = true;
+        refs.palaceMats.ivoryMarble.needsUpdate = true;
+        refs.palaceMats.deepMaroon.needsUpdate = true;
+        if (oldEnv) oldEnv.dispose();
+      }
+    }
+
     if (ctrl.hemiLight && ctrl.dirLight) {
       ctrl.hemiLight.color.setHex(isDark ? 0x5c88c4 : 0xfff3d6);
       ctrl.hemiLight.groundColor.setHex(isDark ? 0x56412b : 0x7a6850);
@@ -563,7 +628,12 @@ export const CityScene: React.FC = () => {
     rim.position.set(-48, 34, -44);
     scene.add(rim);
 
-    const refs = buildIsometricCity(scene, cityModel, stateRef.current.resolvedTheme);
+    const refs = buildIsometricCity(scene, cityModel, stateRef.current.resolvedTheme, renderer);
+    loaderProgress.setStage('assets', 1);
+    loaderProgress.setStage('generation', 1);
+    renderer.compile(scene, camera);
+    loaderProgress.setStage('gpuCompile', 1);
+
     ctrl.camera = camera;
     ctrl.renderer = renderer;
     ctrl.refs = refs;
@@ -661,6 +731,7 @@ export const CityScene: React.FC = () => {
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+      tourCtrlRef.current.cancel();
       renderer.domElement.setPointerCapture(e.pointerId);
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePointers.size === 1) {
@@ -756,6 +827,7 @@ export const CityScene: React.FC = () => {
     let isWebKitGestureActive = false;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      tourCtrlRef.current.cancel();
       if (isWebKitGestureActive) return;
       const dy = normalizeWheelAxis(e.deltaY, e.deltaMode);
       if (dy === 0) return;
@@ -845,6 +917,8 @@ export const CityScene: React.FC = () => {
     let rafId = 0;
     let simTime = 0;
     let focusDimMix = 0;
+    let renderedFrames = 0;
+    let exitTriggered = false;
     let prevTs = performance.now();
 
     const scratchAccent = new THREE.Color();
@@ -855,6 +929,10 @@ export const CityScene: React.FC = () => {
     const scratchBlack = new THREE.Color(0x000000);
     const scratchMuted = new THREE.Color();
     const frameAnchor = new THREE.Vector3();
+    const tourTarget = new THREE.Vector3();
+    const tourCamOffset = new THREE.Vector3();
+    const palaceCenterVec = new THREE.Vector3(...refs.palacePosition);
+    const labelWorldVec = new THREE.Vector3();
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -870,24 +948,60 @@ export const CityScene: React.FC = () => {
         selectedBuildingId: pinnedId,
         districtFilter: distFilter,
         viewMode: mode,
+        cameraPreset: preset,
+        inPalaceView: palaceOverlayVisible,
       } = stateRef.current;
 
       if (mode === 'profile') return;
+      if (renderedFrames >= 2 && window.__dwarkaLoader?.isHeld?.()) return;
 
-      if (!reduced && activePointers.size === 0 && ctrl.velocity.lengthSq() > 0.0001) {
-        panByPixels(ctrl.velocity.x, ctrl.velocity.y);
-        ctrl.velocity.multiplyScalar(Math.exp(-7.5 * dt));
+      const tourSample = tourCtrlRef.current.sample(
+        dt,
+        palaceCenterVec,
+        refs.palaceRotationY,
+        tourTarget,
+        tourCamOffset
+      );
+      if (tourSample) {
+        ctrl.target.copy(tourTarget);
+        ctrl.desiredTarget.copy(tourTarget);
+        ctrl.zoom = THREE.MathUtils.clamp(ctrl.fitZoom * tourSample.zoom, ctrl.minZoom, ctrl.maxZoom);
+        ctrl.desiredZoom = ctrl.zoom;
+        ctrl.desiredAzimuth = Math.atan2(tourCamOffset.z, tourCamOffset.x);
+        const horLen = Math.max(0.1, Math.hypot(tourCamOffset.x, tourCamOffset.z));
+        ctrl.desiredPolar = Math.atan2(tourCamOffset.y, horLen);
+        ctrl.azimuth = ctrl.desiredAzimuth;
+        ctrl.polar = ctrl.desiredPolar;
+      } else {
+        if (!reduced && activePointers.size === 0 && ctrl.velocity.lengthSq() > 0.0001) {
+          panByPixels(ctrl.velocity.x, ctrl.velocity.y);
+          ctrl.velocity.multiplyScalar(Math.exp(-7.5 * dt));
+        }
+
+        const dampAlpha = reduced ? 1 : 1 - Math.exp(-9.5 * dt);
+        ctrl.target.lerp(ctrl.desiredTarget, dampAlpha);
+        if (dollyRef.current.active && !reduced) {
+          dollyRef.current.elapsed += dt;
+          const u = Math.min(1, dollyRef.current.elapsed / 1.8);
+          const easeOut = 1 - Math.pow(1 - u, 3);
+          ctrl.zoom = THREE.MathUtils.lerp(dollyRef.current.baseZoom * 1.136, ctrl.desiredZoom, easeOut);
+          if (u >= 1) dollyRef.current.active = false;
+        } else {
+          ctrl.zoom = THREE.MathUtils.lerp(ctrl.zoom, ctrl.desiredZoom, dampAlpha);
+        }
+        ctrl.azimuth = THREE.MathUtils.lerp(ctrl.azimuth, ctrl.desiredAzimuth, dampAlpha);
+        ctrl.polar = THREE.MathUtils.lerp(ctrl.polar, ctrl.desiredPolar, dampAlpha);
       }
-
-      const dampAlpha = reduced ? 1 : 1 - Math.exp(-9.5 * dt);
-      ctrl.target.lerp(ctrl.desiredTarget, dampAlpha);
-      ctrl.zoom = THREE.MathUtils.lerp(ctrl.zoom, ctrl.desiredZoom, dampAlpha);
-      ctrl.azimuth = THREE.MathUtils.lerp(ctrl.azimuth, ctrl.desiredAzimuth, dampAlpha);
-      ctrl.polar = THREE.MathUtils.lerp(ctrl.polar, ctrl.desiredPolar, dampAlpha);
 
       placeCamera(ctrl.target, ctrl.azimuth, ctrl.polar);
       camera.zoom = ctrl.zoom;
       camera.updateProjectionMatrix();
+
+      const relZoomNow = ctrl.zoom / Math.max(0.05, ctrl.fitZoom);
+      // Switch Palace LOD cleanly by relative zoom with hysteresis (Always near LOD in Palace mode)
+      const activeLod = refs.palaceLOD
+        ? refs.palaceLOD.selectLodForZoom(relZoomNow, palaceOverlayVisible || preset === 'palace')
+        : 0;
 
       const relZoom = ctrl.zoom / Math.max(0.05, ctrl.fitZoom);
       const anchorId = pinnedId ?? hoveredId;
@@ -1024,8 +1138,59 @@ export const CityScene: React.FC = () => {
         reduced,
         (ax, az) => getElevationAt(cityModel.dwarkaPlan, ax, az)
       );
+      if (refs.palaceLOD) {
+        updatePalaceAnimation(refs.palaceLOD.animCtx, simTime, dt, paused, reduced, isThemeDark);
+      }
+      updateHarbourLife(refs.harbourLife, simTime, isThemeDark, paused, reduced);
+      updateFestiveDressing(refs.festive, isThemeDark);
+      updateCityAtmosphere(
+        refs.atmosphere,
+        simTime,
+        cityModel.dwarkaPlan.bounds.width,
+        isThemeDark,
+        paused,
+        reduced
+      );
+
+      // Update projected keyboard-focusable Palace zone labels when in Palace View
+      if (palaceOverlayVisible) {
+        for (const anchor of PALACE_LABEL_ANCHORS) {
+          const el = palaceLabelElsRef.current[anchor.id];
+          if (!el) continue;
+          labelWorldVec.set(anchor.localPos[0], anchor.localPos[1], anchor.localPos[2]);
+          labelWorldVec.applyAxisAngle(THREE.Object3D.DEFAULT_UP, refs.palaceRotationY);
+          labelWorldVec.add(palaceCenterVec);
+          labelWorldVec.project(camera);
+          const sx = ((labelWorldVec.x + 1) * 0.5) * container.clientWidth;
+          const sy = ((-labelWorldVec.y + 1) * 0.5) * container.clientHeight;
+          el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+        }
+      }
 
       renderer.render(scene, camera);
+
+      renderedFrames++;
+      if (!exitTriggered && renderedFrames >= 2) {
+        exitTriggered = true;
+        loaderProgress.markFirstFrameRendered(() => {
+          if (refs.palaceLOD) refs.palaceLOD.animCtx.emissiveFade = 0;
+          if (!reduced) {
+            dollyRef.current = { active: true, elapsed: 0, baseZoom: ctrl.desiredZoom };
+          }
+          triggerLoaderExit();
+        });
+      }
+      if (renderedFrames % 10 === 2) {
+        (window as unknown as Record<string, unknown>).__dwarkaDebug = {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          palaceBudget: refs.palaceLOD?.budget ?? null,
+          lod: activeLod,
+          sizeClass: cityModel.dwarkaPlan.sizeClass,
+          sizeFactorK: cityModel.dwarkaPlan.sizeFactorK,
+          seed: cityModel.dwarkaPlan.seed,
+        };
+      }
     };
 
     rafId = requestAnimationFrame(animate);
@@ -1077,7 +1242,61 @@ export const CityScene: React.FC = () => {
       ref={containerRef}
       className="scene-stage"
       aria-label="Interactive Dwarka 3D sacred sea-city map"
-    />
+    >
+      {inPalaceView && viewMode !== 'profile' && (
+        <div
+          className="palace-labels-layer"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: 'none',
+            zIndex: 12,
+            overflow: 'hidden',
+          }}
+        >
+          {PALACE_LABEL_ANCHORS.map((anchor) => (
+            <button
+              key={anchor.id}
+              ref={(el) => {
+                palaceLabelElsRef.current[anchor.id] = el;
+              }}
+              type="button"
+              onClick={() => {
+                tourCtrlRef.current.cancel();
+                const ctrl = cameraCtrlRef.current;
+                const refs = ctrl.refs;
+                const rot = refs?.palaceRotationY ?? 0;
+                const pos = refs?.palacePosition ?? [0, 0, 0];
+                const v = new THREE.Vector3(anchor.localPos[0], anchor.localPos[1] * 0.45, anchor.localPos[2]);
+                v.applyAxisAngle(THREE.Object3D.DEFAULT_UP, rot);
+                ctrl.desiredTarget.set(pos[0] + v.x, pos[1] + v.y, pos[2] + v.z);
+                ctrl.desiredZoom = THREE.MathUtils.clamp(ctrl.fitZoom * 3.8, ctrl.minZoom, ctrl.maxZoom);
+              }}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                pointerEvents: 'auto',
+                padding: '4px 9px',
+                borderRadius: '999px',
+                border: '1px solid var(--royal-warm-gold, #e3a21a)',
+                background: 'rgba(11, 13, 18, 0.78)',
+                color: 'var(--royal-ivory-marble, #f5ecdc)',
+                fontSize: '11px',
+                fontWeight: 500,
+                letterSpacing: '0.04em',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 2px 10px rgba(0,0,0,0.4)',
+              }}
+              aria-label={`${anchor.label} wing of Royal Palace`}
+            >
+              {anchor.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 };
 

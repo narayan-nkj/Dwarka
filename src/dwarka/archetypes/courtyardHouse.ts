@@ -39,6 +39,8 @@ export function buildInstancedCourtyardHouses(
   const jaliWalls: BatchBoxItem[] = [];
   const parapets: BatchBoxItem[] = [];
   const terraRoofs: BatchBoxItem[] = [];
+  const terraceCaps: BatchBoxItem[] = [];
+  const shalaRoofs: BatchBoxItem[] = [];
   const pitchedRoofs: BatchBoxItem[] = [];
   const timberBeams: BatchBoxItem[] = [];
   const warmWindows: BatchBoxItem[] = [];
@@ -62,7 +64,8 @@ export function buildInstancedCourtyardHouses(
     const wingT = Math.max(0.32, w * 0.28);
     const backD = Math.max(0.38, d * 0.36);
     const isWorkshop = h.archetype === 'courtyard-house-a' && h.variant === 0;
-    const isPitchedTile = h.archetype === 'courtyard-house-b' && h.variant === 1;
+    const isPitchedTile = i % 5 === 0; // Strictly <= 20% (<= 25% max cap) terracotta pitched roofs
+    const isShalaRoof = !isPitchedTile && i % 6 === 2;
     const isHaveli = h.archetype === 'courtyard-house-c';
 
     // Back main hall wing (varies between colonnaded sandstone, honey-stone plaster, & jali)
@@ -85,12 +88,15 @@ export function buildInstancedCourtyardHouses(
       rotY: rot,
     });
 
-    // Roof variation: pitched terracotta khaprel crown vs flat terrace parapet + eave overhang
-    if (isPitchedTile || isWorkshop) {
-      pitchedRoofs.push({ x: h.x + bx, y: base + bh + 0.02, z: h.z + bz, w: w + 0.16, h: 0.24, d: backD + 0.16, rotY: rot });
+    // Roof variation: max <=25% terracotta pitched roofs; majority are limestone flat terraces + parapets & Indian shala barrel vaults
+    if (isPitchedTile) {
+      pitchedRoofs.push({ x: h.x + bx, y: base + bh + 0.02, z: h.z + bz, w: w + 0.14, h: 0.22, d: backD + 0.14, rotY: rot });
+    } else if (isShalaRoof) {
+      terraceCaps.push({ x: h.x + bx, y: base + bh, z: h.z + bz, w: w + 0.14, h: 0.07, d: backD + 0.14, rotY: rot });
+      shalaRoofs.push({ x: h.x + bx, y: base + bh + 0.07, z: h.z + bz, w: w * 0.88, h: 0.26, d: backD * 0.78, rotY: rot });
     } else {
-      terraRoofs.push({ x: h.x + bx, y: base + bh, z: h.z + bz, w: w + 0.14, h: 0.08, d: backD + 0.14, rotY: rot });
-      parapets.push({ x: h.x + bx, y: base + bh + 0.08, z: h.z + bz, w: w + 0.04, h: 0.07, d: backD + 0.04, rotY: rot });
+      terraceCaps.push({ x: h.x + bx, y: base + bh, z: h.z + bz, w: w + 0.14, h: 0.08, d: backD + 0.14, rotY: rot });
+      parapets.push({ x: h.x + bx, y: base + bh + 0.08, z: h.z + bz, w: w + 0.04, h: 0.075, d: backD + 0.04, rotY: rot });
     }
 
     if (isWorkshop) {
@@ -111,7 +117,7 @@ export function buildInstancedCourtyardHouses(
         const wingH = h.variant === 1 && sx > 0 ? bh * 0.78 : bh * 0.92;
         jaliWalls.push({ x: h.x + wx, y: base, z: h.z + wz, w: wingT, h: wingH, d: d * 0.64, rotY: rot });
         if (h.variant === 2 || isHaveli) {
-          terraRoofs.push({ x: h.x + wx, y: base + wingH, z: h.z + wz, w: wingT + 0.1, h: 0.07, d: d * 0.68, rotY: rot });
+          terraceCaps.push({ x: h.x + wx, y: base + wingH, z: h.z + wz, w: wingT + 0.1, h: 0.07, d: d * 0.68, rotY: rot });
         } else {
           parapets.push({ x: h.x + wx, y: base + wingH, z: h.z + wz, w: wingT + 0.04, h: 0.06, d: d * 0.64 + 0.04, rotY: rot });
         }
@@ -167,17 +173,23 @@ export function buildInstancedCourtyardHouses(
   });
   scene.add(shInst);
 
-  const emitBatch = (items: BatchBoxItem[], mat: THREE.Material, outline = true) => {
+  const emitBatch = (items: BatchBoxItem[], mat: THREE.Material, outline = true, warmJitter = false) => {
     if (items.length === 0) return;
     const inst = new THREE.InstancedMesh(unitBox, mat, items.length);
     inst.castShadow = true;
     inst.receiveShadow = true;
+    const jCol = new THREE.Color();
     items.forEach((it, idx) => {
       dummy.position.set(it.x, it.y + it.h * 0.5, it.z);
       dummy.scale.set(it.w, it.h, it.d);
       dummy.rotation.set(0, it.rotY, 0);
       dummy.updateMatrix();
       inst.setMatrixAt(idx, dummy.matrix);
+      if (warmJitter) {
+        const j = 0.91 + ((idx * 37) % 19) * 0.0095;
+        jCol.setRGB(Math.min(1, j), Math.min(1, j * 0.985), Math.min(1, j * 0.95));
+        inst.setColorAt(idx, jCol);
+      }
       if (outline) {
         for (let i = 0; i < unitEdgeAttr.count; i++) {
           v.fromBufferAttribute(unitEdgeAttr, i).applyMatrix4(dummy.matrix);
@@ -185,17 +197,36 @@ export function buildInstancedCourtyardHouses(
         }
       }
     });
+    if (warmJitter && inst.instanceColor) inst.instanceColor.needsUpdate = true;
     scene.add(inst);
   };
 
   emitBatch(plinths, mats.ivoryStone, false);
-  emitBatch(pillarWalls, mats.pillarTexMat, true);
-  emitBatch(honeyWalls, mats.honeyStone, true);
-  emitBatch(jaliWalls, mats.jaliTexMat, true);
-  emitBatch(parapets, mats.parapet, false);
-  emitBatch(terraRoofs, mats.roof, true);
+  emitBatch(pillarWalls, mats.pillarTexMat, true, true);
+  emitBatch(honeyWalls, mats.honeyStone, true, true);
+  emitBatch(jaliWalls, mats.jaliTexMat, true, true);
+  emitBatch(parapets, mats.parapet, false, true);
+  emitBatch(terraceCaps, mats.ivoryStone, true, true);
+  emitBatch(terraRoofs, mats.roof, true, true);
   emitBatch(timberBeams, mats.timber, false);
   emitBatch(warmWindows, mats.warmWindowMat, false);
+
+  // Indian Barrel-Vaulted Shala Roofs
+  if (shalaRoofs.length > 0) {
+    const sGeo = track(new THREE.CylinderGeometry(0.48, 0.5, 1, 8, 1, false, 0, Math.PI));
+    sGeo.rotateZ(Math.PI * 0.5);
+    const sInst = new THREE.InstancedMesh(sGeo, mats.honeyStone, shalaRoofs.length);
+    sInst.castShadow = true;
+    sInst.receiveShadow = true;
+    shalaRoofs.forEach((it, idx) => {
+      dummy.position.set(it.x, it.y, it.z);
+      dummy.scale.set(it.w, it.h, it.d);
+      dummy.rotation.set(0, it.rotY, 0);
+      dummy.updateMatrix();
+      sInst.setMatrixAt(idx, dummy.matrix);
+    });
+    scene.add(sInst);
+  }
 
   // Sloped 4-sided pitched terracotta khaprel roofs
   if (pitchedRoofs.length > 0) {

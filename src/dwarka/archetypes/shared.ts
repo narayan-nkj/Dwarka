@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PalaceLODResult } from '../../palace/lod';
 import type { DwarkaBuildingSpec } from '../types';
 
 export type TrackFn = <T extends { dispose: () => void }>(item: T) => T;
@@ -56,6 +57,7 @@ export interface ArchetypeBuildResult {
   flameMesh?: THREE.Mesh;
   spireTipLocalY?: number;
   hoverMaterials: HoverMaterialRole[];
+  palaceLOD?: PalaceLODResult;
 }
 
 export function addEdgeMesh(

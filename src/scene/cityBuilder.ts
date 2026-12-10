@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { buildCityAtmosphere, type CityAtmosphereHandles } from '../city/atmosphere';
+import { buildFestiveDressing, type FestiveLayerHandles } from '../city/festive';
+import { buildHarbourLife, type HarbourLifeHandles } from '../city/harbourLife';
+import { buildWardTemplesAndTanks } from '../city/temples';
 import { buildDwarkaAmbientLife, type AmbientAgent } from '../dwarka/ambient';
 import { buildLandmarkOrMonument } from '../dwarka/archetypes';
 import { buildCoastalGhats, buildDwarkaProps } from '../dwarka/archetypes/civicVariants';
@@ -13,13 +17,14 @@ import {
   type FlagRef,
   type HoverMaterialRole,
 } from '../dwarka/archetypes/shared';
-import { buildToranaGateway } from '../dwarka/archetypes/torana';
 import { buildDwarkaDivineLayer, type DwarkaDivineRefs } from '../dwarka/divine';
 import { buildDwarkaNature } from '../dwarka/nature';
 import { buildDwarkaSea, type DwarkaSeaRefs } from '../dwarka/sea';
 import { buildDwarkaShips, type DwarkaShipAgent } from '../dwarka/ships';
 import { getElevationAt } from '../dwarka/plan';
 import type { DwarkaBuildingSpec } from '../dwarka/types';
+import type { PalaceLODResult } from '../palace/lod';
+import { createPalaceMaterials, type PalacePBRMaterials } from '../palace/materials';
 import type { CityBuilding, CityModel, ResolvedTheme } from '../types/github';
 import {
   createContactShadowTexture,
@@ -42,6 +47,14 @@ export interface AnimatedRefs {
   divineRefs: DwarkaDivineRefs;
   ambientAgents: AmbientAgent[];
   treeFoliageGroup: THREE.Group;
+  palaceLOD: PalaceLODResult | null;
+  palaceMats: PalacePBRMaterials | null;
+  palacePosition: [number, number, number];
+  palaceRotationY: number;
+  harbourLife: HarbourLifeHandles;
+  festive: FestiveLayerHandles;
+  atmosphere: CityAtmosphereHandles;
+  wallNicheLamps: THREE.InstancedMesh | null;
   buildingGroups: Map<
     string,
     {
@@ -214,7 +227,8 @@ export function getPalette(theme: ResolvedTheme): CityPalette {
 export function buildIsometricCity(
   scene: THREE.Scene,
   cityModel: CityModel,
-  initialTheme: ResolvedTheme
+  initialTheme: ResolvedTheme,
+  renderer: THREE.WebGLRenderer | null = null
 ): AnimatedRefs {
   const palette = getPalette(initialTheme);
   const isDark = initialTheme === 'dark';
@@ -688,130 +702,10 @@ export function buildIsometricCity(
   }
   addLineLoopSegments(scene, avenueEdgeVerts, avenueLineMat, track);
 
-  // 4. Zone 1: Main Temple Precinct on Raised Sacred Acropolis Terrace
+  // 4. Zone 1: Reserved Rajaprasada Palace Acropolis Stair Threshold (center compound built cleanly via PalaceLOD)
   const [pcx, pcz] = plan.precinct.center;
   const acroY = elevAt(pcx, pcz);
-  const hp = plan.precinct.halfSize;
-  const prakaraPts: number[] = [];
-  const pillarGeo = track(new THREE.BoxGeometry(0.14, 0.64, 0.14));
-  const prakaraPillarMatrices: THREE.Matrix4[] = [];
-  const dummy = new THREE.Object3D();
-
-  for (let side = 0; side < 4; side++) {
-    const isZ = side < 2;
-    const sign = side % 2 === 0 ? 1 : -1;
-    const fixed = (isZ ? pcz : pcx) + sign * hp;
-    const startC = isZ ? pcx - hp : pcz - hp;
-    const endC = isZ ? pcx + hp : pcz + hp;
-    const midC = (startC + endC) * 0.5;
-    const gap = 1.3;
-    const halfSeg = (endC - startC) * 0.5 - gap;
-
-    // Carved Prakara boundary wall plinth + overhead stone cloister beam along both gateway flanks
-    for (const flank of [-1, 1]) {
-      const segCenter = midC + flank * (gap + halfSeg * 0.5);
-      addEdgeMesh(
-        scene,
-        new THREE.BoxGeometry(isZ ? halfSeg : 0.24, 0.28, isZ ? 0.24 : halfSeg),
-        isZ ? segCenter : fixed,
-        acroY + 0.14,
-        isZ ? fixed : segCenter,
-        honeyStoneMat,
-        edgeMat,
-        track,
-        28
-      );
-      addEdgeMesh(
-        scene,
-        new THREE.BoxGeometry(isZ ? halfSeg : 0.34, 0.12, isZ ? 0.34 : halfSeg),
-        isZ ? segCenter : fixed,
-        acroY + 0.72,
-        isZ ? fixed : segCenter,
-        ivoryStoneMat,
-        edgeMat,
-        track,
-        28
-      );
-    }
-
-    const steps = 10;
-    for (let i = 0; i <= steps; i++) {
-      const coord = startC + (i / steps) * (endC - startC);
-      if (Math.abs(coord - midC) < gap) continue;
-      dummy.position.set(isZ ? coord : fixed, acroY + 0.44, isZ ? fixed : coord);
-      dummy.scale.set(1, 1, 1);
-      dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix();
-      prakaraPillarMatrices.push(dummy.matrix.clone());
-    }
-  }
-  if (prakaraPillarMatrices.length > 0) {
-    const pInst = new THREE.InstancedMesh(pillarGeo, parapetMat, prakaraPillarMatrices.length);
-    pInst.castShadow = true;
-    pInst.receiveShadow = true;
-    prakaraPillarMatrices.forEach((mat4, idx) => pInst.setMatrixAt(idx, mat4));
-    scene.add(pInst);
-  }
-  void prakaraPts;
-
-  for (const tor of plan.precinct.toranas) {
-    scene.add(buildToranaGateway(tor.x, tor.z, tor.rotationY, dwarkaMats, track, elevAt(tor.x, tor.z)));
-  }
-
-  // Four Open-Pillared Royal Garden Baradari Pavilions & Lawns framing Krishna's Central Palace
-  for (const cs of plan.precinct.cornerShrines) {
-    const cy = elevAt(cs.x, cs.z);
-    addEdgeMesh(scene, new THREE.BoxGeometry(cs.size + 0.2, 0.06, cs.size + 0.2), cs.x, cy + 0.03, cs.z, treeAltMat, edgeMat, track, 45, undefined, true);
-    addEdgeMesh(scene, new THREE.BoxGeometry(cs.size * 0.92, 0.14, cs.size * 0.92), cs.x, cy + 0.09, cs.z, ivoryStoneMat, edgeMat, track, 26);
-    const colH = cs.height * 0.46;
-    for (const sx of [-0.3, 0.3]) {
-      for (const sz of [-0.3, 0.3]) {
-        addEdgeMesh(scene, new THREE.CylinderGeometry(0.038, 0.044, colH, 6), cs.x + sx, cy + 0.16 + colH * 0.5, cs.z + sz, timberMat, edgeMat, track, 40, undefined, true);
-      }
-    }
-    const roofBaseY = cy + 0.16 + colH;
-    addEdgeMesh(scene, new THREE.BoxGeometry(cs.size * 0.98, 0.08, cs.size * 0.98), cs.x, roofBaseY + 0.04, cs.z, ivoryStoneMat, edgeMat, track, 26);
-    addEdgeMesh(scene, new THREE.BoxGeometry(cs.size * 0.78, 0.16, cs.size * 0.78), cs.x, roofBaseY + 0.16, cs.z, roofMat, edgeMat, track, 26);
-    addEdgeMesh(scene, new THREE.SphereGeometry(0.065, 8, 6), cs.x, roofBaseY + 0.28, cs.z, goldMat, edgeMat, track, 45, undefined, true);
-  }
-
-  // Carved Garden Tulsi Vrindavan Planter along South-East Courtyard Garden Path
-  addEdgeMesh(scene, new THREE.CylinderGeometry(0.32, 0.38, 0.28, 8), pcx + hp * 0.72, acroY + 0.14, pcz + hp * 0.42, ivoryStoneMat, edgeMat, track, 28);
-  addEdgeMesh(scene, new THREE.BoxGeometry(0.26, 0.26, 0.26), pcx + hp * 0.72, acroY + 0.4, pcz + hp * 0.42, roofMat, edgeMat, track, 28);
-  addEdgeMesh(scene, new THREE.IcosahedronGeometry(0.18, 0), pcx + hp * 0.72, acroY + 0.62, pcz + hp * 0.42, treeCanopyMat, edgeMat, track, 45, undefined, true);
-
-  // Circular Chakra Plaza (16 gold-inlaid petal spokes) in front of main stairs
   const [plx, plz] = plan.precinct.plazaPos;
-  const plazaY = elevAt(plx, plz);
-  const pr = plan.precinct.plazaRadius;
-  const plazaDisc = new THREE.Mesh(track(new THREE.CylinderGeometry(pr, pr, 0.05, 32)), parapetMat);
-  plazaDisc.position.set(plx, plazaY + 0.028, plz);
-  plazaDisc.receiveShadow = true;
-  plazaDisc.add(new THREE.LineSegments(track(new THREE.EdgesGeometry(plazaDisc.geometry, 26)), edgeMat));
-  scene.add(plazaDisc);
-
-  const chakraPts: number[] = [];
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const aL = a - 0.08;
-    const aR = a + 0.08;
-    const rIn = pr * 0.24;
-    const rOut = pr * 0.88;
-    const rTip = pr * 0.98;
-    const cy = plazaY + 0.058;
-    chakraPts.push(
-      plx + Math.cos(a) * rIn, cy, plz + Math.sin(a) * rIn,
-      plx + Math.cos(a) * rOut, cy, plz + Math.sin(a) * rOut,
-      plx + Math.cos(aL) * rOut, cy, plz + Math.sin(aL) * rOut,
-      plx + Math.cos(a) * rTip, cy, plz + Math.sin(a) * rTip,
-      plx + Math.cos(a) * rTip, cy, plz + Math.sin(a) * rTip,
-      plx + Math.cos(aR) * rOut, cy, plz + Math.sin(aR) * rOut
-    );
-  }
-  const goldLineMat = track(new THREE.LineBasicMaterial({ color: palette.gold, transparent: true, opacity: 0.72 }));
-  addLineLoopSegments(scene, chakraPts, goldLineMat, track);
-
-  // Broad ceremonial stone steps connecting Chakra Plaza forward to Main Sea Gate avenue
   const plazaDx = plan.harbour.gatePos[0] - plx;
   const plazaDz = plan.harbour.gatePos[1] - plz;
   const plazaDirLen = Math.max(0.01, Math.hypot(plazaDx, plazaDz));
@@ -819,8 +713,8 @@ export function buildIsometricCity(
   const fdz = plazaDz / plazaDirLen;
   const stepRot = -Math.atan2(fdz, fdx);
   for (let st = 0; st < 3; st++) {
-    const dist = pr + 0.45 + st * 0.26;
-    const stepMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.14, 1.9)), parapetMat);
+    const dist = 0.8 + st * 0.28;
+    const stepMesh = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.14, 3.2)), parapetMat);
     stepMesh.position.set(plx + fdx * dist, Math.max(0.07, acroY - st * 0.13), plz + fdz * dist);
     stepMesh.rotation.y = stepRot;
     stepMesh.castShadow = true;
@@ -903,10 +797,11 @@ export function buildIsometricCity(
   }
   buildCoastalGhats(scene, hb.ghats, waterY, dwarkaMats, track);
 
-  // 6. Zone 5: Massive Battered Sandstone Fortifications, Walkways & Pillared Bastion Chhatris
+  // 6. Zone 5: Massive Battered Sandstone Fortifications, Carved Frieze, Gilded Bastion Finials & Niche Lamps
   const wallH = 1.24;
   const wallThick = 0.52;
   const wp = plan.wallPolygon;
+  const wallNicheSpots: Array<[number, number, number]> = [];
   for (let i = 0; i < wp.length; i++) {
     const a = wp[i];
     const b = wp[(i + 1) % wp.length];
@@ -929,6 +824,10 @@ export function buildIsometricCity(
     scene.add(wMesh);
 
     const topWallY = 0.24 + wallH;
+    // Carved horizontal frieze band along sea wall coping
+    const friezeMesh = addEdgeMesh(scene, new THREE.BoxGeometry(len, 0.08, wallThick + 0.16), mx, topWallY - 0.02, mz, roofMat, edgeMat, track, 30);
+    friezeMesh.rotation.y = rot;
+
     const copingMesh = addEdgeMesh(
       scene,
       new THREE.BoxGeometry(len, 0.12, wallThick + 0.12),
@@ -949,6 +848,9 @@ export function buildIsometricCity(
       const notch = addEdgeMesh(scene, new THREE.BoxGeometry(0.46, 0.26, wallThick + 0.08), nx, topWallY + 0.2, nz, parapetMat, edgeMat, track, 28);
       notch.rotation.y = rot;
     }
+    if (i % 2 === 0) {
+      wallNicheSpots.push([mx, topWallY - 0.35, mz]);
+    }
   }
   for (let bi = 0; bi < plan.bastions.length; bi++) {
     const bast = plan.bastions[bi];
@@ -957,15 +859,31 @@ export function buildIsometricCity(
     addEdgeMesh(scene, new THREE.CylinderGeometry(bast.radius * 1.18, bast.radius * 1.28, 0.32, 8), bast.x, by + 0.16, bast.z, ivoryStoneMat, edgeMat, track, 30);
     addEdgeMesh(scene, new THREE.CylinderGeometry(bast.radius, bast.radius * 1.14, bh, 8), bast.x, by + 0.28 + bh * 0.5, bast.z, honeyStoneMat, edgeMat, track, 30);
     addEdgeMesh(scene, new THREE.CylinderGeometry(bast.radius * 1.1, bast.radius * 1.06, 0.16, 8), bast.x, by + 0.28 + bh + 0.08, bast.z, ivoryStoneMat, edgeMat, track, 28);
-    // Pillared guard chhatri pavilion on every alternate corner bastion
+    // Pillared guard chhatri pavilion on every alternate corner bastion + gilded finials on all bastions
+    const capY = by + 0.28 + bh + 0.16;
     if (bi % 2 === 0) {
-      const capY = by + 0.28 + bh + 0.16;
       const dome = new THREE.ConeGeometry(bast.radius * 0.72, 0.36, 8);
       addEdgeMesh(scene, dome, bast.x, capY + 0.34, bast.z, roofMat, edgeMat, track, 36, undefined, true);
       addEdgeMesh(scene, new THREE.CylinderGeometry(0.03, 0.035, 0.28, 5), bast.x + bast.radius * 0.42, capY + 0.14, bast.z, timberMat, edgeMat, track, 40, undefined, true);
       addEdgeMesh(scene, new THREE.CylinderGeometry(0.03, 0.035, 0.28, 5), bast.x - bast.radius * 0.42, capY + 0.14, bast.z, timberMat, edgeMat, track, 40, undefined, true);
-      addEdgeMesh(scene, new THREE.SphereGeometry(0.055, 6, 5), bast.x, capY + 0.54, bast.z, goldMat, edgeMat, track, 45, undefined, true);
+      addEdgeMesh(scene, new THREE.SphereGeometry(0.075, 7, 5), bast.x, capY + 0.56, bast.z, goldMat, edgeMat, track, 45, undefined, true);
+    } else {
+      addEdgeMesh(scene, new THREE.SphereGeometry(0.07, 6, 5), bast.x, capY + 0.08, bast.z, goldMat, edgeMat, track, 45, undefined, true);
     }
+  }
+  let wallNicheLamps: THREE.InstancedMesh | null = null;
+  if (wallNicheSpots.length > 0) {
+    const wlGeo = track(new THREE.SphereGeometry(0.055, 5, 4));
+    const wlMat = track(new THREE.MeshBasicMaterial({ color: 0xffd278 }));
+    wallNicheLamps = new THREE.InstancedMesh(wlGeo, wlMat, wallNicheSpots.length);
+    const dum = new THREE.Object3D();
+    wallNicheSpots.forEach(([wx, wy, wz], idx) => {
+      dum.position.set(wx, wy, wz);
+      dum.updateMatrix();
+      wallNicheLamps!.setMatrixAt(idx, dum.matrix);
+    });
+    wallNicheLamps.visible = isDark;
+    scene.add(wallNicheLamps);
   }
 
   // Non-repo Dvara gates on remaining cardinal/secondary axes
@@ -1008,6 +926,14 @@ export function buildIsometricCity(
   const courtyardHouses: DwarkaBuildingSpec[] = [];
   let beaconFlame: THREE.Mesh | null = null;
   let spireTipWorld: [number, number, number] = [pcx, 12.0 + acroY, pcz];
+
+  const accentHexes = cityModel.buildings
+    .filter((b) => b.isOccupied)
+    .map((b) => b.projectMarker.accent);
+  const palaceMats = track(createPalaceMaterials(renderer, isDark, accentHexes.length > 0 ? accentHexes : ['#3b82f6', '#a855f7', '#ec4899']));
+  let palaceLOD: PalaceLODResult | null = null;
+  let palacePosition: [number, number, number] = [pcx, acroY, pcz];
+  let palaceRotationY = plan.palacePrecinct?.rotationY ?? 0;
 
   const buildingSpecMap = new Map<string, DwarkaBuildingSpec>();
   plan.buildings.forEach((b) => buildingSpecMap.set(b.id, b));
@@ -1067,12 +993,18 @@ export function buildIsometricCity(
     const res = buildLandmarkOrMonument(spec, dwarkaMats, track, {
       ownerLabel: cityModel.owner.login,
       isDark,
+      palaceMats,
     });
     res.group.position.set(spec.x, spec.y, spec.z);
     res.group.rotation.y = spec.rotationY;
     scene.add(res.group);
     flags.push(...res.flags);
     if (res.flameMesh) beaconFlame = res.flameMesh;
+    if (res.palaceLOD) {
+      palaceLOD = res.palaceLOD;
+      palacePosition = [spec.x, spec.y, spec.z];
+      palaceRotationY = spec.rotationY;
+    }
     if (spec.archetype === 'royal-palace' && res.spireTipLocalY) {
       spireTipWorld = [spec.x, res.spireTipLocalY + spec.y, spec.z];
     }
@@ -1138,6 +1070,12 @@ export function buildIsometricCity(
 
   buildInstancedCourtyardHouses(scene, courtyardHouses, dwarkaMats, track);
   buildDwarkaProps(scene, plan.props, dwarkaMats, track);
+  if (plan.wardTemples && plan.wardTemples.length > 0) {
+    buildWardTemplesAndTanks(scene, plan.wardTemples, dwarkaMats, track, elevAt, flags);
+  }
+  const harbourLife = buildHarbourLife(scene, plan.harbour, plan.ships, waterY, dwarkaMats, track);
+  const festive = buildFestiveDressing(scene, plan.avenues, plan.buildings, dwarkaMats, track, elevAt, flags);
+  const atmosphere = buildCityAtmosphere(scene, plan.precinct.center, bounds.width, waterY, track);
 
   // Soft garden turf beds under sacred groves & lotus plazas so greenery grounds naturally
   if (plan.trees.length > 0) {
@@ -1211,6 +1149,14 @@ export function buildIsometricCity(
     divineRefs,
     ambientAgents,
     treeFoliageGroup,
+    palaceLOD,
+    palaceMats,
+    palacePosition,
+    palaceRotationY,
+    harbourLife,
+    festive,
+    atmosphere,
+    wallNicheLamps,
     buildingGroups,
     islandMesh,
     islandUnderMat1,

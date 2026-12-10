@@ -3,6 +3,7 @@ import {
   FORBIDDEN_ARCHETYPES,
   type DwarkaArchetypeId,
 } from '../config';
+import type { PalacePBRMaterials } from '../../palace/materials';
 import type { DwarkaBuildingSpec } from '../types';
 import { buildCivicOrExtraArchetype } from './civicVariants';
 import { buildDeepastambha } from './deepastambha';
@@ -18,11 +19,11 @@ export type ArchetypeBuilderFn = (
   bldg: DwarkaBuildingSpec,
   mats: DwarkaMaterials,
   track: TrackFn,
-  ctx: { ownerLabel: string; isDark: boolean }
+  ctx: { ownerLabel: string; isDark: boolean; palaceMats?: PalacePBRMaterials | null }
 ) => ArchetypeBuildResult;
 
 export const ARCHETYPE_BUILDERS: Record<DwarkaArchetypeId, ArchetypeBuilderFn> = {
-  'royal-palace': (b, m, t) => buildRoyalPalace(b, m, t),
+  'royal-palace': (b, m, t, ctx) => buildRoyalPalace(b, m, t, ctx.palaceMats),
   'sudharma-sabha': (b, m, t) => buildSudharmaSabha(b, m, t),
   deepastambha: (b, m, t) => buildDeepastambha(b, m, t),
   'dvara-gate': (b, m, t, ctx) => buildDvaraGate(b, m, t, ctx.ownerLabel, ctx.isDark, true),
@@ -36,6 +37,7 @@ export const ARCHETYPE_BUILDERS: Record<DwarkaArchetypeId, ArchetypeBuilderFn> =
   'courtyard-house-c': (b, m, t) => buildCivicOrExtraArchetype(b, m, t),
   'palace-wing': (b, m, t) => buildCivicOrExtraArchetype(b, m, t),
   'hilltop-shrine': (b, m, t) => buildCivicOrExtraArchetype(b, m, t),
+  'ward-temple': (b, m, t) => buildCivicOrExtraArchetype(b, m, t),
   'watchtower-bastion': (b, m, t) => buildCivicOrExtraArchetype(b, m, t),
   'secondary-kunda': (b, m, t) => buildCivicOrExtraArchetype(b, m, t),
   'rest-house': (b, m, t) => buildCivicOrExtraArchetype(b, m, t),
@@ -67,7 +69,7 @@ export function buildLandmarkOrMonument(
   bldg: DwarkaBuildingSpec,
   mats: DwarkaMaterials,
   track: TrackFn,
-  ctx: { ownerLabel: string; isDark: boolean }
+  ctx: { ownerLabel: string; isDark: boolean; palaceMats?: PalacePBRMaterials | null }
 ): ArchetypeBuildResult {
   const builder = ARCHETYPE_BUILDERS[bldg.archetype];
   if (!builder) {

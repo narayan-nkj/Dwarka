@@ -8,6 +8,8 @@ import React, {
   useState,
 } from 'react';
 import { buildCityModel } from '../data/cityModel';
+import { DWARKA_CONFIG } from '../dwarka/config';
+import { loaderProgress } from '../loader/progress';
 import {
   readCachedGitHubData,
   setSessionToken,
@@ -211,14 +213,24 @@ export const PortfolioProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const [generationFallbackUsed, setGenerationFallbackUsed] = useState(false);
 
+  const hasGeneratedOnceRef = useRef(false);
   const cityModel = useMemo(() => {
+    const tStart = typeof performance !== 'undefined' ? performance.now() : 0;
     try {
-      return buildCityModel(profile, repos, {
+      const built = buildCityModel(profile, repos, {
         includeForks,
         seed: pageSeed,
         sizeCategory: urlOverrides.sizeOverride,
       });
+      const elapsed = typeof performance !== 'undefined' ? performance.now() - tStart : 0;
+      if (hasGeneratedOnceRef.current && elapsed > DWARKA_CONFIG.LOADER.regenShowDelayMs) {
+        loaderProgress.resetForRegeneration();
+      }
+      hasGeneratedOnceRef.current = true;
+      loaderProgress.setStage('generation', 1);
+      return built;
     } catch {
+      loaderProgress.setStage('generation', 1);
       return buildCityModel(profile, [], {
         includeForks: false,
         seed: 101,
@@ -278,11 +290,13 @@ export const PortfolioProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const refreshGitHub = useCallback(
     async (forceRefreshAnalysis = false) => {
+      loaderProgress.setStage('github', 0.35);
       setSyncState((prev) => ({ ...prev, status: 'syncing', errorMessage: null }));
       const result = await syncGitHubPortfolio({ forceRefreshAnalysis });
       setProfile(result.profile);
       setRepos(result.repos);
       setSyncState(result.syncState);
+      loaderProgress.setStage('github', 1);
       if (result.syncState.status === 'live') {
         announce(`Synchronized ${result.repos.length} GitHub repositories for ${result.profile.login}`);
       }
@@ -300,11 +314,19 @@ export const PortfolioProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Sync live GitHub repos on mount & periodically every 5 minutes (ETag conditional)
   useEffect(() => {
+    loaderProgress.setStage('github', 0.5);
+    const guardTimer = window.setTimeout(() => {
+      // Cached/fallback data already loaded synchronously; never let loader stall on network
+      loaderProgress.setStage('github', 1);
+    }, 350);
     void refreshGitHub(false);
     const id = window.setInterval(() => {
       void refreshGitHub(false);
     }, SYNC_INTERVAL_MS);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearTimeout(guardTimer);
+      window.clearInterval(id);
+    };
   }, [refreshGitHub]);
 
   // Seed initial discovered swatches from actual occupied city buildings

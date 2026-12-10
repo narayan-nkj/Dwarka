@@ -1,4 +1,5 @@
 import type { IslandSizeCategory } from '../types/github';
+import type { PalacePrecinctLayout } from '../palace/precinct';
 import type { DwarkaArchetypeId } from './config';
 
 export type DwarkaZoneId = 1 | 2 | 3 | 4 | 5;
@@ -150,6 +151,19 @@ export interface DwarkaPrecinctSpec {
   cornerShrines: Array<{ x: number; z: number; size: number; height: number }>;
 }
 
+export interface WardTempleSpec {
+  id: string;
+  x: number;
+  y?: number;
+  z: number;
+  rotationY: number;
+  variant: 0 | 1 | 2;
+  kundaX: number;
+  kundaZ: number;
+  lampX: number;
+  lampZ: number;
+}
+
 export interface DwarkaPlan {
   seed: number;
   sizeClass: IslandSizeCategory;
@@ -164,6 +178,8 @@ export interface DwarkaPlan {
   bastions: DwarkaBastionSpec[];
   gates: DwarkaGateSpec[];
   precinct: DwarkaPrecinctSpec;
+  palacePrecinct: PalacePrecinctLayout;
+  wardTemples: WardTempleSpec[];
   harbour: DwarkaHarbourSpec;
   avenues: DwarkaAvenueSegment[];
   avenueGraph: Record<string, DwarkaAvenueNode>;

@@ -71,6 +71,20 @@
   --radius-pill: 18px;
   --radius-card: 12px;
   --radius-control: 10px;
+
+  /* Royal Palace (Rajaprasada) derived tokens & Sudarshana Loader tokens */
+  --royal-ivory-marble: #f5ecdc;
+  --royal-sandstone: #dfb984;
+  --royal-deep-maroon: #782626;
+  --royal-saffron: #d97336;
+  --royal-warm-gold: #e3a21a;
+  --loader-bg: #000000;
+  --loader-gold: #e3a21a;
+  --loader-light-gold: #f6c657;
+  --loader-deep-gold: #9a6a0c;
+  --loader-cream: #f5e6b8;
+  --loader-glow: #fff4d6;
+  --loader-blade-black: #070604;
 }
 
 @media (prefers-color-scheme: dark) {
