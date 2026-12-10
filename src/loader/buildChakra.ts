@@ -250,10 +250,28 @@ export function buildChakra(config: BuildChakraConfig = {}): string {
   if (style === 'v1') {
     return buildChakraV1(config);
   }
-  return buildChakraV2(config);
+  return buildChakraV2Parts(config).unifiedSvg;
 }
 
-function buildChakraV2(config: BuildChakraConfig): string {
+/**
+ * Splits Chakra v2 into 3 stacked GPU-compositable SVG layers (static ring, clockwise outer wheel,
+ * counter-rotating lotus hub) so tick opacity updates never repaint the spinning vector layers.
+ */
+export function buildChakraLoaderMarkup(config: BuildChakraConfig = {}): string {
+  const style: ChakraStyleVersion = config.CHAKRA_STYLE ?? config.style ?? 'v2';
+  if (style === 'v1') {
+    return buildChakraV1(config);
+  }
+  const parts = buildChakraV2Parts(config);
+  return `${parts.ringSvg}${parts.wheelSvg}${parts.hubSvg}`;
+}
+
+function buildChakraV2Parts(config: BuildChakraConfig): {
+  ringSvg: string;
+  wheelSvg: string;
+  hubSvg: string;
+  unifiedSvg: string;
+} {
   const detail = resolveDetailLevel(config);
   const N = detail === 1 ? 8 : 12; // Exact 12-fold symmetry on loader/emblem (8 on 32px favicon)
   const teethCount = detail === 1 ? 24 : 108;
@@ -632,7 +650,55 @@ function buildChakraV2(config: BuildChakraConfig): string {
     ? `<g id="dwarka-chakra-trails" style="display:none"><use id="dwarka-chakra-trail-2" href="#dwarka-chakra-rotor" opacity="0.10" /><use id="dwarka-chakra-trail-1" href="#dwarka-chakra-rotor" opacity="0.22" /></g>`
     : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" stroke-linejoin="round" stroke-linecap="round" data-style="v2" data-arms="${N}" data-detail="${detail}" aria-hidden="true">${defs}${bgGlow}${ring}${trails}<g id="dwarka-chakra-spin">${outerWheelGroup}</g>${hubGroup}</svg>`;
+  // Unified SVG for standalone asset exports (OG, favicons, Plaza/Flag textures, pixel gates)
+  const unifiedSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" stroke-linejoin="round" stroke-linecap="round" data-style="v2" data-arms="${N}" data-detail="${detail}" aria-hidden="true">${defs}${bgGlow}${ring}${trails}<g id="dwarka-chakra-spin">${outerWheelGroup}</g>${hubGroup}</svg>`;
+
+  // Composited split SVGs for loader runtime:
+  // 1) Static ring + radial glow (tick updates repaint ONLY this tiny SVG, zero invalidation on wheel/hub)
+  const glowDefOnly = `<defs><radialGradient id="dwarka-outer-glow-s" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${CHAKRA_COLORS.ember}" stop-opacity="0.35" /><stop offset="58%" stop-color="${CHAKRA_COLORS.ember}" stop-opacity="0.16" /><stop offset="100%" stop-color="${CHAKRA_COLORS.ember}" stop-opacity="0" /></radialGradient></defs>`;
+  const bgGlowSplit =
+    detail >= 2
+      ? `<circle id="dwarka-chakra-glow" cx="0" cy="0" r="${f1(0.7 * R)}" fill="url(#dwarka-outer-glow-s)" />`
+      : '';
+  const ringSvg = `<svg id="dwarka-ring-svg" class="dwarka-layer-svg" xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" stroke-linecap="round" aria-hidden="true">${glowDefOnly}${bgGlowSplit}${ring}</svg>`;
+
+  // 2) Wheel SVG (top-level composited <svg> so WAAPI rotates a cached GPU texture smoothly at 60/120 Hz)
+  const wheelDefsSplit = [
+    `<defs>`,
+    `<radialGradient id="dwarka-ember-body-grad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${CHAKRA_COLORS.emberCenter}" stop-opacity="1" /><stop offset="100%" stop-color="${CHAKRA_COLORS.blade}" stop-opacity="1" /></radialGradient>`,
+    `<linearGradient id="dwarka-blade-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${f1(0.5 * bladeL)}" y2="0"><stop offset="0%" stop-color="${CHAKRA_COLORS.deepGold}" stop-opacity="0.22" /><stop offset="100%" stop-color="${CHAKRA_COLORS.blade}" stop-opacity="0" /></linearGradient>`,
+    `<path id="dwarka-stem-fill" d="${ribbonD}" fill="${CHAKRA_COLORS.blade}" />`,
+    `<g id="dwarka-stem-stroke"><path d="${ribbonD}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(armStrokeW)}" stroke-linejoin="round" />${
+      detail >= 2 && centerLineD
+        ? `<path d="${centerLineD}" fill="none" stroke="${CHAKRA_COLORS.cream}" stroke-width="${f1(creamLineW)}" stroke-opacity="0.86" stroke-linecap="round" />`
+        : ''
+    }</g>`,
+    eyeDef,
+    detail >= 2 ? `<g id="dwarka-stem-eyes">${eyeUsesMarkup}</g>` : '',
+    tongueDef,
+    bladeDef,
+    `<clipPath id="dwarka-seam-clip"><path d="${seamClipD}" /></clipPath>`,
+    `</defs>`,
+  ].join('');
+  const internalTrail = includeTrail
+    ? `<g id="dwarka-chakra-trails" class="dwarka-spin-trail"><use id="dwarka-chakra-trail-2" href="#dwarka-chakra-rotor" transform="rotate(-5.2)" opacity="0.09" /><use id="dwarka-chakra-trail-1" href="#dwarka-chakra-rotor" transform="rotate(-2.4)" opacity="0.18" /></g>`
+    : '';
+  const wheelSvg = `<svg id="dwarka-wheel-svg" class="dwarka-layer-svg dwarka-gpu-spin" xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" stroke-linejoin="round" stroke-linecap="round" data-style="v2" data-arms="${N}" data-detail="${detail}" aria-hidden="true">${wheelDefsSplit}<g id="dwarka-chakra-spin">${internalTrail}${outerWheelGroup}</g></svg>`;
+
+  // 3) Independent Lotus Hub SVG (counter-rotates smoothly on its own GPU compositor layer)
+  const hubDefsSplit = [
+    `<defs>`,
+    `<radialGradient id="dwarka-core-grad-s" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${CHAKRA_COLORS.coreInner}" stop-opacity="1" /><stop offset="42%" stop-color="${CHAKRA_COLORS.coreMid}" stop-opacity="0.78" /><stop offset="100%" stop-color="${CHAKRA_COLORS.coreMid}" stop-opacity="0" /></radialGradient>`,
+    hubPetalDefs,
+    `</defs>`,
+  ].join('');
+  const hubGroupSplit = hubGroup.replace('#dwarka-core-grad', '#dwarka-core-grad-s');
+  const hubSvg =
+    detail === 1
+      ? ''
+      : `<svg id="dwarka-hub-svg" class="dwarka-layer-svg dwarka-gpu-spin" xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${hubDefsSplit}${hubGroupSplit}</svg>`;
+
+  return { ringSvg, wheelSvg, hubSvg, unifiedSvg };
 }
 
 /**

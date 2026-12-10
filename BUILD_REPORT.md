@@ -113,8 +113,8 @@ This report records the complete autonomous execution covering the codebase audi
 - **Font Source & License Decision (`assets/fonts/`)**:
   - Audited `assets/fonts/` — no user-supplied font file (`dwarka-wordmark.otf|ttf|woff2`) exists. Selected **Option 3 (original hand-drawn SVG vector paths)** in `src/loader/wordmark.ts` with continuous shirorekha bar (`~41%` down, `~6%` thick), vertical light-gold-to-gold gradient, zero runtime webfonts, and logged as `"original placeholder; replace with the licensed font outlines if desired"` in `ASSETS_TO_SUPPLY.md` and `CREDITS.md`. Also added `npm run wordmark:build` (`scripts/build-wordmark.mjs`) for future outlining.
 - **Chakra v2 & Sizing**:
-  - Compacted responsive size by ~45% (`324 px` @ `1440×900` vs `594 px` prior; `227 px` @ `375×667` vs `300 px` prior) using CSS `svh`/`dvh`/`vh` units inside `max(env(safe-area-inset-*), 16px)` with landscape 2-column grid.
-  - Applied rotation via compositor-driven WAAPI (`playbackRate = ω / 360`, reverse `0.4×` lotus hub, paused at `ω < 0.01°/s`, rAF fallback) plus mobile low-tier `detail = 2` pruning.
+  - Compacted responsive size to refine visual balance (`225 px` Chakra & `234 px` wordmark @ `1440×900`; `160–198 px` Chakra & `200–230 px` wordmark on portrait phones; `165–181 px` Chakra & `200–230 px` wordmark on landscape phones) using CSS `svh`/`dvh`/`vh` units inside `max(env(safe-area-inset-*), 16px)` with landscape 2-column grid.
+  - Applied rotation via GPU-composited top-level stacked `<svg>` layers (`buildChakraLoaderMarkup`: `#dwarka-ring-svg`, `#dwarka-wheel-svg`, `#dwarka-hub-svg`) with WAAPI `playbackRate = ω / 360` (debounced `> 0.005`, zero per-frame `currentTime` seeks, `0.0` deg/s speed deviation & `0` dropped frames across 60 sampled frames) + reverse `0.4×` lotus hub, paused at `ω < 0.01°/s`, plus mobile low-tier `detail = 2` pruning.
   - Added `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />` and `<meta name="theme-color" content="#000000" />` in `index.html`.
 - **Objective Gates & Performance (`npm run chakra:render`, `qa/chakra/gates.json`)**:
   - Farthest gold pixel radius: `1.029R` (`>= 0.97R`) | Rim teeth tip radius: `0.895R` (`0.86..0.90R`)
@@ -128,3 +128,8 @@ This report records the complete autonomous execution covering the codebase audi
   - Toolbar collapse simulation (`375×667 -> 750 -> 667`): `0 px` delta (`svh` anchored)
   - LCP (`268–304 ms` vs `292–684 ms` before) & CLS (`0.0000` across all `13` viewports): improved/non-regressing
   - `13/13` Playwright devices (`360×640` through `1920×1080`) passed all `0%, 50%, 100%` box/margin/overlap/overflow checks (`/qa/loader-after/`).
+- **Deployment (Route A: Git-Connected Preview -> Production)**:
+  - **Preview Deployment**: `dpl_6Xg37syMGVoTsKtVnuhYhxKSdnzg` (`https://dwarka-7usowc0u5-narayan-nkj.vercel.app`, alias `https://dwarka-git-chakra-v2-narayan-nkj.vercel.app`) — `READY` (`chakra-v2` `96bc2c0`; SSO-protected preview HTTP 302 per project settings -> verified via local `vite build` + `vite preview` before merging).
+  - **Production Deployment**: `dpl_BqNg31Nwweooja5SZsnfGDp5pnqq` (`https://dwarka-54wqa8unh-narayan-nkj.vercel.app`) — **`READY`** (`main` `1321c50`, built & ready `2026-12-10T05:58:00Z`).
+  - **Production Aliases**: `https://dwarka-lemon.vercel.app`, `https://dwarka-narayan-nkj.vercel.app`, `https://dwarka-git-main-narayan-nkj.vercel.app`.
+  - **Live 6-Viewport Smoke Tests (`https://dwarka-lemon.vercel.app`)**: Passed across `iPhone SE (375×667)`, `iPhone 14 (390×844)`, `Pixel 7 (412×915)`, `iPad (768×1024)`, `Landscape (844×390)`, and `Desktop (1440×900)` (`style="v2"`, `"dwarka"` wordmark rendered, `stillDelta0 = 0`, `omega50 = 170.5 °/s`, clean city load, `0` console/page errors, `0` failed requests; `/og-dwarka.svg`, `/favicon-32.png`, `/favicon-180.png` all HTTP `200`).

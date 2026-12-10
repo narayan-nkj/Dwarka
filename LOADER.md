@@ -27,9 +27,9 @@ Parametric tattoo-flash saw-toothed mandala SVG splash rendered on pure `#000000
 - **CSS-Only Viewport & Safe-Area Layout**:
   - `#dwarka-loader`: `position: fixed; inset: 0; height: 100vh; height: 100dvh; overscroll-behavior: none; touch-action: none; contain: layout paint style;`
   - `#dwarka-chakra-stage`: `height: 100vh; height: 100svh;` inside `max(env(safe-area-inset-*), 16px)` padding (`0 px` shift under browser URL bar collapse).
-  - Desktop (`default`): Chakra `clamp(200px, 36vmin, 340px)`, Wordmark `clamp(240px, 44vmin, 460px)`.
-  - Portrait phone (`max-width: 600px`): Chakra `max(150px, min(64vw, 34svh))`, Wordmark `max(200px, min(76vw, 340px))`.
-  - Landscape phone (`max-height: 500px and orientation: landscape`): Two-column centered grid with Chakra left `max(150px, min(58svh, 36vw))` and Wordmark `max(200px, min(42vw, 300px))` + `%` stacked vertically on the right.
+  - Desktop (`default`): Chakra `clamp(165px, 25vmin, 240px)`, Wordmark `clamp(200px, 26vmin, 290px)`, `%` `clamp(16px, 2.2vmin, 22px)`.
+  - Portrait phone (`max-width: 600px`): Chakra `max(150px, min(46vw, 24svh))`, Wordmark `max(200px, min(54vw, 230px))`.
+  - Landscape phone (`max-height: 500px and orientation: landscape`): Two-column centered grid with Chakra left `max(150px, min(44svh, 28vw))` and Wordmark `max(200px, min(30vw, 230px))` + `%` stacked vertically on the right.
 
 ---
 
@@ -41,5 +41,5 @@ Parametric tattoo-flash saw-toothed mandala SVG splash rendered on pure `#000000
 
 ## 4. Compositor-Driven Spin Physics & Lifecycle (`src/loader/spin.ts`, `inlineShell.ts`)
 - **Unchanged Spin Law**: $\omega_{\text{target}}(p) = \omega_{\max} \cdot p^{1.4}$ ($\omega_{\max} = 450^\circ/\text{s}$, cap $600^\circ/\text{s}$, $\tau = 0.35\,\text{s}$, $p \le 0.0005 \implies 0^\circ/\text{s}$).
-- **Web Animations API Application**: Single infinite keyframe (`0deg -> 360deg`, `1000 ms`) on `#dwarka-chakra-spin` (`normal`) and `#dwarka-chakra-hub` (`reverse`, rate $\times 0.4$) driven exclusively by `animation.playbackRate = ω / 360` and paused cleanly whenever $\omega < 0.01^\circ/\text{s}$ or `document.hidden`; rAF style transform fallback preserved when WAAPI is absent. `will-change: transform` applied strictly during active spin and cleared at teardown.
+- **Web Animations API Application (`buildChakraLoaderMarkup`)**: Splits the Chakra runtime into 3 stacked top-level `<svg>` layers (`#dwarka-ring-svg`, `#dwarka-wheel-svg`, `#dwarka-hub-svg`) so tick `stroke-opacity` updates never repaint the spinning vector layers. `#dwarka-wheel-svg` (`normal`) and `#dwarka-hub-svg` (`reverse`, rate $\times 0.4$) run on GPU compositor layers around exact `center center` driven by debounced `animation.playbackRate = ω / 360` (paused below $0.01^\circ/\text{s}$, zero per-frame `currentTime` seeks; CSS-faded lockstep rotational trail `.dwarka-spin-trail` above $160^\circ/\text{s}$; rAF style fallback when WAAPI is absent; `will-change: transform` active only while spinning).
 - **Low-Tier Mobile Optimization**: Coarse-pointer devices with `deviceMemory <= 4 || hardwareConcurrency <= 4 || width <= 430` automatically drop to `detailLevel = 2` (`SPIN_TRAIL` disabled, counter-rotating hub retained, `128 px` grain tile at `5%`).

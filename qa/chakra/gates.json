@@ -24,8 +24,8 @@
     },
     {
       "p": 0.25,
-      "wheelDeltaDeg": 45.23,
-      "hubDeltaDeg": -18.09,
+      "wheelDeltaDeg": 60.3,
+      "hubDeltaDeg": -24.12,
       "omega": 64.6,
       "hubOmega": -25.8,
       "detailLevel": 2,
@@ -33,8 +33,8 @@
     },
     {
       "p": 0.5,
-      "wheelDeltaDeg": 156.3,
-      "hubDeltaDeg": -62.52,
+      "wheelDeltaDeg": 119.36,
+      "hubDeltaDeg": -47.75,
       "omega": 170.5,
       "hubOmega": -68.2,
       "detailLevel": 2,
@@ -42,8 +42,8 @@
     },
     {
       "p": 0.75,
-      "wheelDeltaDeg": 210.54,
-      "hubDeltaDeg": -84.22,
+      "wheelDeltaDeg": 275.73,
+      "hubDeltaDeg": -110.29,
       "omega": 300.8,
       "hubOmega": -120.3,
       "detailLevel": 2,
@@ -51,8 +51,8 @@
     },
     {
       "p": 1,
-      "wheelDeltaDeg": 314.91,
-      "hubDeltaDeg": -125.96,
+      "wheelDeltaDeg": 412.52,
+      "hubDeltaDeg": -165.01,
       "omega": 450,
       "hubOmega": -180,
       "detailLevel": 2,

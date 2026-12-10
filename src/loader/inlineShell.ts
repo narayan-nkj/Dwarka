@@ -1,19 +1,19 @@
 import { DWARKA_CONFIG } from '../dwarka/config';
-import { buildChakra } from './buildChakra';
+import { buildChakraLoaderMarkup } from './buildChakra';
 import { renderDwarkaWordmarkSvg } from './wordmark';
 
 /**
  * Renders the self-contained HTML/CSS/SVG + inline JS pre-paint shell injected into `index.html`
- * at build time so the Sudarshana Chakra v2 and "dwarka" wordmark paint immediately on #000.
+ * at build time with GPU-composited stacked SVG layers and compact responsive sizing.
  */
 export function renderLoaderShellHtml(): string {
   const cfg = DWARKA_CONFIG.LOADER;
-  const svg = buildChakra({
+  const chakraMarkup = buildChakraLoaderMarkup({
     CHAKRA_STYLE: cfg.CHAKRA_STYLE,
     TEETH_LEAN: cfg.TEETH_LEAN,
     HUB_COUNTER_ROTATION: cfg.HUB_COUNTER_ROTATION,
     N: cfg.arms,
-    size: 640,
+    size: 512,
     detail: 3,
     MIRROR: cfg.mirror,
     ringTicks: cfg.ticks,
@@ -30,30 +30,34 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 #dwarka-loader.is-hidden{opacity:0;pointer-events:none}
 #dwarka-loader-grain{position:absolute;inset:0;pointer-events:none;opacity:0.05;background-repeat:repeat;background-size:128px 128px}
 #dwarka-chakra-stage{position:relative;z-index:1;width:100%;height:100vh;height:100svh;box-sizing:border-box;padding:max(env(safe-area-inset-top,0px),16px) max(env(safe-area-inset-right,0px),16px) max(env(safe-area-inset-bottom,0px),16px) max(env(safe-area-inset-left,0px),16px);display:flex;flex-direction:column;align-items:center;justify-content:center}
-#dwarka-chakra-wrap{width:clamp(200px,36vmin,340px);height:clamp(200px,36vmin,340px);min-width:150px;min-height:150px;display:grid;place-items:center;transform:scale(1);transform-origin:center center}
-#dwarka-chakra-wrap svg{width:100%;height:100%;display:block;overflow:visible}
-#dwarka-chakra-spin,#dwarka-chakra-hub,#dwarka-chakra-trail-1,#dwarka-chakra-trail-2{transform-origin:0px 0px}
-#dwarka-loader[data-detail="2"] .chakra-detail-3{display:none}
+#dwarka-chakra-wrap{position:relative;width:clamp(165px,25vmin,240px);height:clamp(165px,25vmin,240px);min-width:150px;min-height:150px;transform:scale(1);transform-origin:center center}
+#dwarka-chakra-wrap .dwarka-layer-svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;transform-origin:center center;backface-visibility:hidden}
+#dwarka-chakra-wrap .dwarka-gpu-spin.is-spinning{will-change:transform}
+#dwarka-chakra-wrap svg:not(.dwarka-layer-svg){width:100%;height:100%;display:block;overflow:visible}
+#dwarka-chakra-spin,#dwarka-chakra-hub{transform-origin:0px 0px}
+#dwarka-loader .dwarka-spin-trail{opacity:0;transition:opacity 280ms ease}
+#dwarka-loader .dwarka-spin-trail.is-fast{opacity:1}
+#dwarka-loader[data-detail="2"] .chakra-detail-3,#dwarka-loader[data-detail="2"] .dwarka-spin-trail{display:none}
 #dwarka-loader .chakra-arm-anim{transform-origin:0px 0px;transition:opacity 300ms ease,transform 300ms ease}
 #dwarka-chakra-right{display:flex;flex-direction:column;align-items:center;justify-content:center}
-#dwarka-wordmark-wrap{width:clamp(240px,44vmin,460px);min-width:200px;margin-top:clamp(12px,3.2vmin,28px)}
+#dwarka-wordmark-wrap{width:clamp(200px,26vmin,290px);min-width:200px;margin-top:clamp(12px,2.2vmin,22px)}
 #dwarka-wordmark{width:100%;height:auto;display:block}
 @keyframes dwarkaWmBar{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes dwarkaWmLet{from{opacity:0}to{opacity:1}}
 #dwarka-loader .dwarka-wm-bar{animation:dwarkaWmBar 800ms cubic-bezier(.22,1,.36,1) both}
 #dwarka-loader .dwarka-wm-letters{animation:dwarkaWmLet 600ms ease-out both}
-#dwarka-chakra-pct{font-family:Georgia,'Times New Roman',serif;font-variant-numeric:tabular-nums;font-size:clamp(22px,3.4vmin,32px);line-height:1.15;min-width:4ch;color:#F5E6B8;letter-spacing:0.02em;margin:clamp(10px,2.2vmin,20px) 0 0 0;text-align:center}
+#dwarka-chakra-pct{font-family:Georgia,'Times New Roman',serif;font-variant-numeric:tabular-nums;font-size:clamp(16px,2.2vmin,22px);line-height:1.15;min-width:4ch;color:#F5E6B8;letter-spacing:0.03em;margin:clamp(8px,1.5vmin,14px) 0 0 0;text-align:center}
 #dwarka-loader .chakra-tick{transition:stroke-opacity 120ms ease}
-#dwarka-loader-noscript{margin-top:8px;font-family:Georgia,serif;font-size:13px;color:#F5E6B8;opacity:.85;text-align:center}
+#dwarka-loader-noscript{margin-top:8px;font-family:Georgia,serif;font-size:12px;color:#F5E6B8;opacity:.85;text-align:center}
 #dwarka-loader-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 @media (max-width:600px){
-#dwarka-chakra-wrap{width:max(150px,min(64vw,34vh));width:max(150px,min(64vw,34svh));height:max(150px,min(64vw,34vh));height:max(150px,min(64vw,34svh))}
-#dwarka-wordmark-wrap{width:max(200px,min(76vw,340px))}
+#dwarka-chakra-wrap{width:max(150px,min(46vw,24vh));width:max(150px,min(46vw,24svh));height:max(150px,min(46vw,24vh));height:max(150px,min(46vw,24svh))}
+#dwarka-wordmark-wrap{width:max(200px,min(54vw,230px))}
 }
 @media (max-height:500px) and (orientation:landscape){
-#dwarka-chakra-stage{display:grid;grid-template-columns:auto auto;column-gap:clamp(16px,4vw,36px);align-items:center;justify-content:center;align-content:center}
-#dwarka-chakra-wrap{width:max(150px,min(58vh,36vw));width:max(150px,min(58svh,36vw));height:max(150px,min(58vh,36vw));height:max(150px,min(58svh,36vw))}
-#dwarka-wordmark-wrap{width:max(200px,min(42vw,300px));margin-top:0}
+#dwarka-chakra-stage{display:grid;grid-template-columns:auto auto;column-gap:clamp(16px,4vw,34px);align-items:center;justify-content:center;align-content:center}
+#dwarka-chakra-wrap{width:max(150px,min(44vh,28vw));width:max(150px,min(44svh,28vw));height:max(150px,min(44vh,28vw));height:max(150px,min(44svh,28vw))}
+#dwarka-wordmark-wrap{width:max(200px,min(30vw,230px));margin-top:0}
 }
 @media (prefers-reduced-motion:reduce){
 #dwarka-loader .dwarka-wm-bar,#dwarka-loader .dwarka-wm-letters{animation:none;clip-path:inset(0 0 0 0);opacity:1}
@@ -64,11 +68,9 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 (function(){
   var overlay=document.getElementById('dwarka-loader');
   if(!overlay)return;
-  var spinEl=document.getElementById('dwarka-chakra-spin');
-  var hubEl=document.getElementById('dwarka-chakra-hub');
-  var trailGroup=document.getElementById('dwarka-chakra-trails');
-  var trail1=document.getElementById('dwarka-chakra-trail-1');
-  var trail2=document.getElementById('dwarka-chakra-trail-2');
+  var wheelEl=document.getElementById('dwarka-wheel-svg')||document.getElementById('dwarka-chakra-spin');
+  var hubTarget=document.getElementById('dwarka-hub-svg')||document.getElementById('dwarka-chakra-hub');
+  var trailEl=document.getElementById('dwarka-chakra-trails');
   var wrapEl=document.getElementById('dwarka-chakra-wrap');
   var pctEl=document.getElementById('dwarka-chakra-pct');
   var liveEl=document.getElementById('dwarka-loader-live');
@@ -100,7 +102,7 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
     if(isFinite(v))heldP=Math.max(0,Math.min(1,v));
   }
 
-  // Static small 128px monochrome film grain tile (runs once, low memory & CPU)
+  // Static small 128px monochrome film grain tile (runs once)
   try{
     var c=document.createElement('canvas');c.width=128;c.height=128;
     var ctx=c.getContext('2d');
@@ -122,55 +124,45 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
     angle:0,
     hubAngle:0,
     omega:0,
+    lastRate:-1,
+    lastPctStr:'',
     lastTs:0,
     exiting:false,
     exitStart:0,
     done:false,
     rafId:0,
     lastMilestone:0,
-    willSpin:false
+    willSpin:false,
+    fastTrail:false
   };
 
-  // Compositor-driven WAAPI infinite animations (rAF fallback if unavailable)
-  var wheelAnim=null,hubAnim=null,t1Anim=null,t2Anim=null;
-  var useWaapi=!reduced&&!!(spinEl&&typeof spinEl.animate==='function');
+  // GPU-composited WAAPI animations directly on stacked top-level <svg> layers (rAF fallback if absent)
+  var wheelAnim=null,hubAnim=null;
+  var useWaapi=!reduced&&!!(wheelEl&&typeof wheelEl.animate==='function');
   if(useWaapi){
     try{
-      wheelAnim=spinEl.animate(
+      wheelAnim=wheelEl.animate(
         [{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],
         {duration:1000,iterations:Infinity,direction:SPIN_DIR>0?'normal':'reverse'}
       );
       wheelAnim.pause();
-      if(hubEl&&HUB_ON&&typeof hubEl.animate==='function'){
-        hubAnim=hubEl.animate(
+      if(hubTarget&&HUB_ON&&typeof hubTarget.animate==='function'){
+        hubAnim=hubTarget.animate(
           [{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],
           {duration:1000,iterations:Infinity,direction:SPIN_DIR>0?'reverse':'normal'}
         );
         hubAnim.pause();
       }
-      if(SHOW_TRAIL&&trail1&&trail2&&typeof trail1.animate==='function'){
-        t1Anim=trail1.animate(
-          [{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],
-          {duration:1000,iterations:Infinity,direction:SPIN_DIR>0?'normal':'reverse'}
-        );
-        t1Anim.pause();
-        t2Anim=trail2.animate(
-          [{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],
-          {duration:1000,iterations:Infinity,direction:SPIN_DIR>0?'normal':'reverse'}
-        );
-        t2Anim.pause();
-      }
     }catch(e){
-      wheelAnim=null;hubAnim=null;t1Anim=null;t2Anim=null;useWaapi=false;
+      wheelAnim=null;hubAnim=null;useWaapi=false;
     }
   }
 
   function setWillChange(active){
     if(state.willSpin===active)return;
     state.willSpin=active;
-    var val=active?'transform':'auto';
-    if(spinEl)spinEl.style.willChange=val;
-    if(hubEl)hubEl.style.willChange=val;
+    if(wheelEl)wheelEl.classList.toggle('is-spinning',active);
+    if(hubTarget)hubTarget.classList.toggle('is-spinning',active);
   }
 
   function readAnimDeg(anim,dirSign){
@@ -183,20 +175,26 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
   function pauseAllAnims(){
     if(wheelAnim&&wheelAnim.playState!=='paused')wheelAnim.pause();
     if(hubAnim&&hubAnim.playState!=='paused')hubAnim.pause();
-    if(t1Anim&&t1Anim.playState!=='paused')t1Anim.pause();
-    if(t2Anim&&t2Anim.playState!=='paused')t2Anim.pause();
+    state.lastRate=-1;
     setWillChange(false);
   }
 
   function updateVisuals(p){
     var pct=Math.round(p*100);
-    if(pctEl)pctEl.textContent=pct+'%';
-    overlay.setAttribute('aria-valuenow',String(pct));
+    var pctStr=pct+'%';
+    if(pctEl&&pctStr!==state.lastPctStr){
+      state.lastPctStr=pctStr;
+      pctEl.textContent=pctStr;
+      overlay.setAttribute('aria-valuenow',String(pct));
+    }
     if(ticks&&ticks.length){
       var n=ticks.length;
+      var litCount=Math.floor(p*n+1e-6);
       for(var k=0;k<n;k++){
-        var thr=(k+1)/n;
-        ticks[k].setAttribute('stroke-opacity',p>=thr?'0.85':'0.10');
+        var nextOp=k<litCount?'0.85':'0.10';
+        if(ticks[k].getAttribute('stroke-opacity')!==nextOp){
+          ticks[k].setAttribute('stroke-opacity',nextOp);
+        }
       }
     }
     if(reduced&&arms&&arms.length){
@@ -215,58 +213,40 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
     }
   }
 
+  function syncTrailFade(fast){
+    if(state.fastTrail===fast||!trailEl)return;
+    state.fastTrail=fast;
+    trailEl.classList.toggle('is-fast',fast&&SHOW_TRAIL&&!reduced);
+  }
+
   function applySpin(om){
     if(useWaapi&&wheelAnim){
       if(om<0.01||document.hidden||reduced){
         pauseAllAnims();
-        if(trailGroup)trailGroup.style.display='none';
+        syncTrailFade(false);
         return;
       }
       setWillChange(true);
       var rate=om/360;
-      wheelAnim.playbackRate=rate;
+      if(Math.abs(rate-state.lastRate)>0.005){
+        state.lastRate=rate;
+        wheelAnim.playbackRate=rate;
+        if(hubAnim&&HUB_ON)hubAnim.playbackRate=rate*HUB_RATIO;
+      }
       if(wheelAnim.playState!=='running')wheelAnim.play();
-      if(hubAnim&&HUB_ON){
-        hubAnim.playbackRate=rate*HUB_RATIO;
-        if(hubAnim.playState!=='running')hubAnim.play();
-      }
-      if(SHOW_TRAIL&&trailGroup&&trail1&&trail2&&t1Anim&&t2Anim&&om>120){
-        trailGroup.style.display='inline';
-        var tScale=Math.min(1,(om-120)/280);
-        var baseCt=typeof wheelAnim.currentTime==='number'?wheelAnim.currentTime:0;
-        t1Anim.playbackRate=rate;
-        t2Anim.playbackRate=rate;
-        t1Anim.currentTime=baseCt-12*rate;
-        t2Anim.currentTime=baseCt-24*rate;
-        if(t1Anim.playState!=='running')t1Anim.play();
-        if(t2Anim.playState!=='running')t2Anim.play();
-        trail1.style.opacity=(0.22*tScale).toFixed(3);
-        trail2.style.opacity=(0.10*tScale).toFixed(3);
-      }else if(trailGroup){
-        trailGroup.style.display='none';
-        if(t1Anim&&t1Anim.playState!=='paused')t1Anim.pause();
-        if(t2Anim&&t2Anim.playState!=='paused')t2Anim.pause();
-      }
+      if(hubAnim&&HUB_ON&&hubAnim.playState!=='running')hubAnim.play();
+      syncTrailFade(om>160);
       return;
     }
 
     // rAF style fallback when Web Animations API is unavailable
-    if(!spinEl)return;
+    if(!wheelEl)return;
     setWillChange(om>=0.01&&!reduced);
-    spinEl.style.transform='rotate('+(state.angle*SPIN_DIR).toFixed(3)+'deg)';
-    if(hubEl&&HUB_ON){
-      hubEl.style.transform='rotate('+(-state.hubAngle*SPIN_DIR).toFixed(3)+'deg)';
+    wheelEl.style.transform='rotate('+(state.angle*SPIN_DIR).toFixed(3)+'deg)';
+    if(hubTarget&&HUB_ON){
+      hubTarget.style.transform='rotate('+(-state.hubAngle*SPIN_DIR).toFixed(3)+'deg)';
     }
-    if(SHOW_TRAIL&&trailGroup&&trail1&&trail2&&!reduced&&om>120){
-      trailGroup.style.display='inline';
-      var fs=Math.min(1,(om-120)/280);
-      trail1.style.transform='rotate('+((state.angle-om*0.012)*SPIN_DIR).toFixed(3)+'deg)';
-      trail2.style.transform='rotate('+((state.angle-om*0.024)*SPIN_DIR).toFixed(3)+'deg)';
-      trail1.style.opacity=(0.22*fs).toFixed(3);
-      trail2.style.opacity=(0.10*fs).toFixed(3);
-    }else if(trailGroup){
-      trailGroup.style.display='none';
-    }
+    syncTrailFade(om>160);
   }
 
   function onVisChange(){
@@ -330,8 +310,6 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
     try{
       if(wheelAnim)wheelAnim.cancel();
       if(hubAnim)hubAnim.cancel();
-      if(t1Anim)t1Anim.cancel();
-      if(t2Anim)t2Anim.cancel();
     }catch(e){}
     if(overlay.parentNode)overlay.parentNode.removeChild(overlay);
   }
@@ -379,7 +357,7 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
       if(!document.body.contains(overlay)){document.body.appendChild(overlay);}
       overlay.classList.remove('is-hidden','is-reduced-exit');
       overlay.style.opacity='1';
-      state.done=false;state.exiting=false;state.p=0;state.omega=0;state.lastMilestone=0;
+      state.done=false;state.exiting=false;state.p=0;state.omega=0;state.lastRate=-1;state.lastMilestone=0;state.lastPctStr='';
       if(wrapEl)wrapEl.style.transform='scale(1)';
       pauseAllAnims();
       if(wheelAnim)wheelAnim.currentTime=0;
@@ -412,5 +390,5 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 })();
 </script>`;
 
-  return `${css}<div id="dwarka-loader" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Loading Dwarka"><div id="dwarka-loader-grain" aria-hidden="true"></div><div id="dwarka-chakra-stage"><div id="dwarka-chakra-wrap">${svg}</div><div id="dwarka-chakra-right"><div id="dwarka-wordmark-wrap">${wordmarkSvg}</div><p id="dwarka-chakra-pct">0%</p><noscript><p id="dwarka-loader-noscript">Dwarka, an artistic interpretation inspired by the legends of Dwarka. Enable JavaScript to explore the 3D sea-city.</p></noscript></div></div><span id="dwarka-loader-live" aria-live="polite"></span></div>${script}`;
+  return `${css}<div id="dwarka-loader" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Loading Dwarka"><div id="dwarka-loader-grain" aria-hidden="true"></div><div id="dwarka-chakra-stage"><div id="dwarka-chakra-wrap">${chakraMarkup}</div><div id="dwarka-chakra-right"><div id="dwarka-wordmark-wrap">${wordmarkSvg}</div><p id="dwarka-chakra-pct">0%</p><noscript><p id="dwarka-loader-noscript">Dwarka, an artistic interpretation inspired by the legends of Dwarka. Enable JavaScript to explore the 3D sea-city.</p></noscript></div></div><span id="dwarka-loader-live" aria-live="polite"></span></div>${script}`;
 }
