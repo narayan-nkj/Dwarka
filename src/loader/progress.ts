@@ -21,10 +21,17 @@ const STAGE_RANGES: Record<LoadStageName, [number, number]> = {
 
 export interface GlobalDwarkaLoaderHandle {
   setProgress: (p: number) => void;
+  getAngle?: () => number;
   getState: () => {
     progress: number;
     angleDeg: number;
+    wheelAngleDeg?: number;
+    hubAngleDeg?: number;
     omegaDegPerSec: number;
+    hubOmegaDegPerSec?: number;
+    detailLevel?: number;
+    lowTier?: boolean;
+    compositor?: boolean;
     heldProgress: number | null;
     reducedMotion: boolean;
     active: boolean;

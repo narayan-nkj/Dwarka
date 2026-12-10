@@ -1,0 +1,58 @@
+{
+  "mobile-375x667": {
+    "lcpMs": 356,
+    "cls": 0,
+    "chakraBox": {
+      "x": 37.5,
+      "y": 148.640625,
+      "width": 300,
+      "height": 300,
+      "top": 148.640625,
+      "right": 337.5,
+      "bottom": 448.640625,
+      "left": 37.5
+    }
+  },
+  "mobile-390x844": {
+    "lcpMs": 684,
+    "cls": 0,
+    "chakraBox": {
+      "x": 45,
+      "y": 236.734375,
+      "width": 300,
+      "height": 300,
+      "top": 236.734375,
+      "right": 345,
+      "bottom": 536.734375,
+      "left": 45
+    }
+  },
+  "landscape-844x390": {
+    "lcpMs": 292,
+    "cls": 0,
+    "chakraBox": {
+      "x": 322,
+      "y": 56.5625,
+      "width": 200,
+      "height": 200,
+      "top": 56.5625,
+      "right": 522,
+      "bottom": 256.5625,
+      "left": 322
+    }
+  },
+  "desktop-1440x900": {
+    "lcpMs": 292,
+    "cls": 0.0001,
+    "chakraBox": {
+      "x": 423,
+      "y": 99.296875,
+      "width": 594,
+      "height": 594,
+      "top": 99.296875,
+      "right": 1017,
+      "bottom": 693.296875,
+      "left": 423
+    }
+  }
+}

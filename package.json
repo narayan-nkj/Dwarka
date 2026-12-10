@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "chakra:render": "node scripts/render-chakra.mjs"
+    "chakra:render": "node scripts/render-chakra.mjs",
+    "wordmark:build": "node scripts/build-wordmark.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",
