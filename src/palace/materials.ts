@@ -216,7 +216,7 @@ export function createRoyalPlazaTextures(isDark: boolean): {
   const inlayEmissiveMap = new THREE.CanvasTexture(ec);
   inlayEmissiveMap.colorSpace = THREE.SRGBColorSpace;
 
-  const chakraInlaySvg = buildChakra({ N: 11, size: 512, detail: 2, includeRing: false, includeTrail: false });
+  const chakraInlaySvg = buildChakra({ CHAKRA_STYLE: 'v2', N: 12, size: 512, detail: 2, includeRing: false, includeTrail: false });
   if (typeof Image !== 'undefined') {
     const inlayImg = new Image();
     inlayImg.onload = () => {
@@ -250,7 +250,7 @@ function createPalaceFlagTexture(): THREE.CanvasTexture {
   ctx.lineWidth = 6;
   ctx.strokeRect(3, 3, 250, 122);
 
-  const emblemSvg = buildChakra({ N: 11, size: 96, detail: 2, includeRing: false, includeTrail: false });
+  const emblemSvg = buildChakra({ CHAKRA_STYLE: 'v2', N: 12, size: 96, detail: 2, includeRing: false, includeTrail: false });
   const img = new Image();
   img.onload = () => {
     ctx.drawImage(img, 54, 16, 96, 96);

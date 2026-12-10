@@ -1,0 +1,513 @@
+{
+  "zeroSpinOver2s": {
+    "start": {
+      "angle": 0,
+      "hub": 0
+    },
+    "after2s": {
+      "angle": 0,
+      "hub": 0
+    },
+    "deltaWheel": 0,
+    "deltaHub": 0
+  },
+  "toolbarCollapseCheck": {
+    "usesSvh": true,
+    "chakraDeltaY": 0,
+    "wordmarkDeltaY": 0
+  },
+  "noJsCheck": {
+    "hasRotor": true,
+    "hasWordmark": true,
+    "hasNoscript": true,
+    "chakraBoxW": 250,
+    "wordmarkW": 296
+  },
+  "exitResults": {
+    "portrait": {
+      "loaderInDom": false,
+      "runningLoaderAnims": 0,
+      "canvasPresent": true
+    },
+    "landscape": {
+      "loaderInDom": false,
+      "runningLoaderAnims": 0,
+      "canvasPresent": true
+    },
+    "desktop": {
+      "loaderInDom": false,
+      "runningLoaderAnims": 0,
+      "canvasPresent": true
+    }
+  },
+  "matrix": [
+    {
+      "device": "360x640",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 218,
+          "wordmarkW": 274,
+          "lcpMs": 288,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 218,
+          "wordmarkW": 274,
+          "lcpMs": 76,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 218,
+          "wordmarkW": 274,
+          "lcpMs": 76,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "375x667",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 227,
+          "wordmarkW": 285,
+          "lcpMs": 280,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 227,
+          "wordmarkW": 285,
+          "lcpMs": 76,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 227,
+          "wordmarkW": 285,
+          "lcpMs": 64,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "390x844",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 250,
+          "wordmarkW": 296,
+          "lcpMs": 296,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 250,
+          "wordmarkW": 296,
+          "lcpMs": 64,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 250,
+          "wordmarkW": 296,
+          "lcpMs": 52,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "412x915",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 264,
+          "wordmarkW": 313,
+          "lcpMs": 268,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 264,
+          "wordmarkW": 313,
+          "lcpMs": 80,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 264,
+          "wordmarkW": 313,
+          "lcpMs": 80,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "414x896",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 265,
+          "wordmarkW": 315,
+          "lcpMs": 296,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 265,
+          "wordmarkW": 315,
+          "lcpMs": 72,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 265,
+          "wordmarkW": 315,
+          "lcpMs": 76,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "430x932",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 275,
+          "wordmarkW": 327,
+          "lcpMs": 284,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 275,
+          "wordmarkW": 327,
+          "lcpMs": 80,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 275,
+          "wordmarkW": 327,
+          "lcpMs": 80,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "768x1024",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 276,
+          "wordmarkW": 338,
+          "lcpMs": 280,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 276,
+          "wordmarkW": 338,
+          "lcpMs": 76,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 276,
+          "wordmarkW": 338,
+          "lcpMs": 80,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "1024x768",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 276,
+          "wordmarkW": 338,
+          "lcpMs": 284,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 276,
+          "wordmarkW": 338,
+          "lcpMs": 76,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 276,
+          "wordmarkW": 338,
+          "lcpMs": 80,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "land-667x375",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 218,
+          "wordmarkW": 280,
+          "lcpMs": 276,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 218,
+          "wordmarkW": 280,
+          "lcpMs": 72,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 218,
+          "wordmarkW": 280,
+          "lcpMs": 72,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "land-844x390",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 226,
+          "wordmarkW": 300,
+          "lcpMs": 304,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 226,
+          "wordmarkW": 300,
+          "lcpMs": 48,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 226,
+          "wordmarkW": 300,
+          "lcpMs": 84,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "land-915x412",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 239,
+          "wordmarkW": 300,
+          "lcpMs": 296,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 239,
+          "wordmarkW": 300,
+          "lcpMs": 80,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 239,
+          "wordmarkW": 300,
+          "lcpMs": 72,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "desk-1440x900",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 324,
+          "wordmarkW": 396,
+          "lcpMs": 284,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 324,
+          "wordmarkW": 396,
+          "lcpMs": 72,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 324,
+          "wordmarkW": 396,
+          "lcpMs": 72,
+          "cls": 0
+        }
+      }
+    },
+    {
+      "device": "desk-1920x1080",
+      "pass": true,
+      "checks": {
+        "0": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 340,
+          "wordmarkW": 460,
+          "lcpMs": 292,
+          "cls": 0
+        },
+        "50": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 340,
+          "wordmarkW": 460,
+          "lcpMs": 72,
+          "cls": 0
+        },
+        "100": {
+          "ok": true,
+          "overlaps": false,
+          "noOverflow": true,
+          "allInBounds": true,
+          "chakraW": 340,
+          "wordmarkW": 460,
+          "lcpMs": 92,
+          "cls": 0
+        }
+      }
+    }
+  ]
+}

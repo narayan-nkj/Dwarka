@@ -60,7 +60,10 @@ export const DWARKA_CONFIG = {
 
   /** Sudarshana Chakra Loader tunables & spin physics. */
   LOADER: {
-    arms: 11,
+    CHAKRA_STYLE: 'v2' as 'v1' | 'v2',
+    TEETH_LEAN: 'forward' as 'forward' | 'back',
+    HUB_COUNTER_ROTATION: -0.4,
+    arms: 12,
     mirror: false,
     ticks: 108,
     omegaMaxDeg: 450,
@@ -79,9 +82,11 @@ export const DWARKA_CONFIG = {
       cream: '#F5E6B8',
       glow: '#FFF4D6',
       bladeBlack: '#0A0703',
+      amberDark: '#3A2508',
       petalLitInner: '#3A2508',
       petalLitOuter: '#120B03',
       ember: '#4A2E0A',
+      emberCenter: '#1A1004',
     },
   },
 

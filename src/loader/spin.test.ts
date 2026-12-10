@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildChakra } from './buildChakra';
 import { loaderProgress } from './progress';
+import { renderDwarkaWordmarkSvg, WORDMARK_INK_ASPECT } from './wordmark';
 import {
   computeTargetOmegaDeg,
   DEFAULT_SPIN_CONFIG,
@@ -59,28 +60,51 @@ describe('Sudarshana Chakra Loader Spin Physics & SVG Builder', () => {
     expect(s3).toBeGreaterThanOrEqual(s2);
   });
 
-  it('generates deterministic parametric Chakra SVG with 11 arms, 108 ticks, and <use> primitives across all 3 detail levels', () => {
-    const svg1 = buildChakra({ N: 11, size: 640, detail: 3, includeRing: true, includeTrail: true });
-    const svg2 = buildChakra({ N: 11, size: 640, detail: 3, includeRing: true, includeTrail: true });
+  it('generates deterministic parametric Chakra v2 SVG with 12-fold symmetry, 108 teeth, flame tongues, lotus hub, and v1 rollback', () => {
+    const svg1 = buildChakra({ N: 12, size: 640, detail: 3, includeRing: true, includeTrail: true });
+    const svg2 = buildChakra({ N: 12, size: 640, detail: 3, includeRing: true, includeTrail: true });
     expect(svg1).toBe(svg2);
     expect(svg1).toContain('viewBox="-500 -500 1000 1000"');
-    expect(svg1).toContain('data-arms="11"');
+    expect(svg1).toContain('data-style="v2"');
+    expect(svg1).toContain('data-arms="12"');
     expect(svg1.match(/data-tick="/g)?.length).toBe(108);
-    expect(svg1.match(/href="#dwarka-blade"/g)?.length).toBe(11);
-    expect(svg1.match(/href="#dwarka-petal"/g)?.length).toBe(11);
+    expect(svg1.match(/href="#dwarka-blade"/g)?.length).toBe(12);
+    expect(svg1.match(/href="#dwarka-tongue"/g)?.length).toBe(12);
+    expect(svg1.match(/href="#dwarka-hub-outer-petal"/g)?.length).toBe(8);
+    expect(svg1.match(/href="#dwarka-hub-inner-petal"/g)?.length).toBe(8);
+    expect(svg1).toContain('dwarka-layer-rim');
+    expect(svg1).toContain('dwarka-chakra-hub');
     expect(svg1).toContain('dwarka-chakra-trail-1');
     expect(svg1).toContain('dwarka-chakra-trail-2');
     expect(svg1).not.toContain('feGaussianBlur');
+    expect(svg1).not.toContain('mix-blend-mode');
 
-    const emblem = buildChakra({ N: 11, size: 256, detail: 2, includeRing: false, includeTrail: false });
+    const backLean = buildChakra({ TEETH_LEAN: 'back', detail: 3 });
+    expect(backLean).not.toBe(svg1);
+
+    const emblem = buildChakra({ N: 12, size: 256, detail: 2, includeRing: false, includeTrail: false });
     expect(emblem).toContain('data-detail="2"');
     expect(emblem).not.toContain('dwarka-chakra-ring');
+    expect(emblem).toContain('dwarka-tongue');
+    expect(emblem).not.toContain('chakra-detail-3');
 
     const favicon = buildChakra({ size: 32, detail: 1, includeRing: false, includeTrail: false });
     expect(favicon).toContain('data-arms="8"');
     expect(favicon).toContain('data-detail="1"');
+    expect(favicon).not.toContain('dwarka-tongue');
 
-    const mirrored = buildChakra({ N: 11, MIRROR: true });
+    const mirrored = buildChakra({ N: 12, MIRROR: true });
     expect(mirrored).toContain('transform="scale(-1,1)"');
+
+    const legacyV1 = buildChakra({ CHAKRA_STYLE: 'v1', N: 11, detail: 3 });
+    expect(legacyV1).toContain('data-style="v1"');
+    expect(legacyV1).toContain('dwarka-petal');
+
+    const wm = renderDwarkaWordmarkSvg();
+    expect(wm).toContain('role="img"');
+    expect(wm).toContain('aria-label="Dwarka"');
+    expect(wm).toContain('dwarka-wm-bar');
+    expect(WORDMARK_INK_ASPECT).toBeGreaterThanOrEqual(3.2);
+    expect(WORDMARK_INK_ASPECT).toBeLessThanOrEqual(3.8);
   });
 });

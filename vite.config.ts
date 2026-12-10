@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildChakra } from './src/loader/buildChakra';
 import { renderLoaderShellHtml } from './src/loader/inlineShell';
+import { renderDwarkaWordmarkSvg } from './src/loader/wordmark';
 
 function dwarkaBlocklistGuardPlugin(): Plugin {
   return {
@@ -32,21 +33,28 @@ function dwarkaBlocklistGuardPlugin(): Plugin {
 }
 
 function dwarkaLoaderAndEmblemPlugin(): Plugin {
-  const ogEmblemSvg = buildChakra({
-    N: 11,
-    size: 512,
+  const ogChakra = buildChakra({
+    CHAKRA_STYLE: 'v2',
+    N: 12,
+    size: 380,
     detail: 2,
-    includeRing: false,
+    includeRing: true,
     includeTrail: false,
-  }).replace(
-    '<svg ',
-    '<svg style="background:#000000" '
-  );
+  })
+    .replace('<svg xmlns="http://www.w3.org/2000/svg"', '<svg x="410" y="48"')
+    .replace('width="380" height="380"', 'width="380" height="380"');
+  const ogWordmark = renderDwarkaWordmarkSvg({
+    gradientId: 'og-wm-grad',
+    decorative: true,
+  }).replace('<svg xmlns="http://www.w3.org/2000/svg"', '<svg x="420" y="466" width="360" height="103"');
+
+  const ogEmblemSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="Dwarka"><rect width="1200" height="630" fill="#000000" />${ogChakra}${ogWordmark}</svg>`;
 
   return {
     name: 'dwarka-loader-and-emblem',
     transformIndexHtml(html) {
       const faviconSvg = buildChakra({
+        CHAKRA_STYLE: 'v2',
         N: 8,
         size: 64,
         detail: 1,

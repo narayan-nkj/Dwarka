@@ -100,3 +100,31 @@ This report records the complete autonomous execution covering the codebase audi
 - **Reduced Motion (`prefers-reduced-motion: reduce`)**: `transform === "none"` (`0°/s` rotation) across `hold:0`, `hold:0.5`, `hold:1` while `.chakra-arm-anim` groups reveal `0 -> 31 -> 56 / 56`.
 - **Live Load & Assets**: `/?seed=1` detached `#dwarka-loader` cleanly with `0` page errors (`/og-dwarka.svg`, `/favicon-32.png`, `/favicon-180.png` all HTTP `200`). Live Palace plaza screenshot saved at `qa/chakra-after/live-palace-inlay.png`.
 - **Screenshots**: Saved before/after/standalone renders in `/qa/chakra-before/`, `/qa/chakra/`, and `/qa/chakra-after/` (desktop `1440×900` & mobile `390×844` across `0%, 25%, 50%, 75%, 100%`, plus `closeup-blades-ribbons-center.png`).
+
+---
+
+## 7. Chakra v2 Redesign, Devanagari Wordmark & Mobile Overhaul (`chakra-v2`)
+
+- **Audit & Backups**:
+  - Working dir: `/Users/narayanjha/Documents/Dwarka` (`vite.config.ts`, `vercel.json`, GitHub remote `origin = https://github.com/narayan-nkj/Dwarka.git`, Vercel CLI `68.9.0` logged in as `narayan-nkj` on team `narayan-nkj`).
+  - Git backup branch: `backup/pre-chakra-v2-20261210-111546`; parent archive: `/Users/narayanjha/Documents/Dwarka-backup-20261210-111546.zip` (`2.3 MB`).
+  - Active branch: `chakra-v2` (branched from clean `main` commit `60f9ba0` to prepare clean Route A preview + production Git merge).
+  - Baseline captures & LCP/CLS saved in `/qa/loader-before/` (`metrics.json`: LCP `292–684 ms`, CLS `0–0.0001`, Chakra size `300 px` phone / `594 px` desktop).
+- **Font Source & License Decision (`assets/fonts/`)**:
+  - Audited `assets/fonts/` — no user-supplied font file (`dwarka-wordmark.otf|ttf|woff2`) exists. Selected **Option 3 (original hand-drawn SVG vector paths)** in `src/loader/wordmark.ts` with continuous shirorekha bar (`~41%` down, `~6%` thick), vertical light-gold-to-gold gradient, zero runtime webfonts, and logged as `"original placeholder; replace with the licensed font outlines if desired"` in `ASSETS_TO_SUPPLY.md` and `CREDITS.md`. Also added `npm run wordmark:build` (`scripts/build-wordmark.mjs`) for future outlining.
+- **Chakra v2 & Sizing**:
+  - Compacted responsive size by ~45% (`324 px` @ `1440×900` vs `594 px` prior; `227 px` @ `375×667` vs `300 px` prior) using CSS `svh`/`dvh`/`vh` units inside `max(env(safe-area-inset-*), 16px)` with landscape 2-column grid.
+  - Applied rotation via compositor-driven WAAPI (`playbackRate = ω / 360`, reverse `0.4×` lotus hub, paused at `ω < 0.01°/s`, rAF fallback) plus mobile low-tier `detail = 2` pruning.
+  - Added `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />` and `<meta name="theme-color" content="#000000" />` in `index.html`.
+- **Objective Gates & Performance (`npm run chakra:render`, `qa/chakra/gates.json`)**:
+  - Farthest gold pixel radius: `1.029R` (`>= 0.97R`) | Rim teeth tip radius: `0.895R` (`0.86..0.90R`)
+  - Angular profile at `r = 0.82R`: exact `108`th DFT harmonic peak (`1.000` normalized ratio; `132` ridge crossings including arm/tongue intersections; `±0` harmonic tolerance)
+  - `30°` outer-wheel rotation diff (hub excluded): `0.23%` (`<= 4%`) | Blade interior luminance: `3.49%` (`<= 6%`)
+  - Center pixel max: `255 / 255` (`>= 245`) | Out-of-palette outliers: `0` | Wordmark ink aspect: `3.521` (`3.2..3.8`)
+  - Spin stillness (`hold:0` over `2 s`): `0.0000°` wheel delta, `0.0000°` hub delta
+  - Mobile (`390×844`) WAAPI spin rates (`0, 0.25, 0.5, 0.75, 1.0`): wheel `{0, 64.6, 170.5, 300.8, 450.0} °/s`, hub `{0, -25.8, -68.2, -120.3, -180.0} °/s` (`-0.4×`)
+  - Mobile `4×` CPU throttled FPS @ max spin: `60.0 fps` (`>= 50 fps`)
+  - Inline HTML payload (`dist/index.html`): `84.52 KB` raw / `16.82 KB` gzip (`<= 30 KB`); `/og-dwarka.svg`: `43.02 KB` raw / `7.40 KB` gzip
+  - Toolbar collapse simulation (`375×667 -> 750 -> 667`): `0 px` delta (`svh` anchored)
+  - LCP (`268–304 ms` vs `292–684 ms` before) & CLS (`0.0000` across all `13` viewports): improved/non-regressing
+  - `13/13` Playwright devices (`360×640` through `1920×1080`) passed all `0%, 50%, 100%` box/margin/overlap/overflow checks (`/qa/loader-after/`).

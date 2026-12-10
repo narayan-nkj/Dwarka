@@ -1,13 +1,23 @@
 export type ChakraDetailLevel = 'full' | 'emblem' | 'favicon';
+export type ChakraStyleVersion = 'v1' | 'v2';
+export type ChakraTeethLean = 'forward' | 'back';
 
 export interface BuildChakraConfig {
-  /** Number of spiral arms / blades (9 to 13 on full/emblem, default 11). */
+  /** Artwork style: 'v2' (saw-tooth rim + flame tongues + lotus hub) or 'v1' legacy rollback. Default 'v2'. */
+  CHAKRA_STYLE?: ChakraStyleVersion;
+  /** Alias for CHAKRA_STYLE. */
+  style?: ChakraStyleVersion;
+  /** Teeth slant direction relative to clockwise spin ('forward' | 'back'). Default 'forward'. */
+  TEETH_LEAN?: ChakraTeethLean;
+  /** Counter-rotation multiplier for the lotus hub relative to outer wheel (default -0.4, 0 disables). */
+  HUB_COUNTER_ROTATION?: number;
+  /** Number of spiral arms / blades (12 in v2, 11 in v1, 8 in detail=1 favicon). */
   N?: number;
   /** Alias for `N` preserved for backwards compatibility. */
   arms?: number;
   /** Viewport SVG box render size attribute (default 640). */
   size?: number;
-  /** Detail level: 3 = loader, 2 = flag/plaza/OG emblem, 1 = favicon. */
+  /** Detail level: 3 = desktop loader, 2 = mobile/emblem/flag/plaza/OG, 1 = favicon. */
   detail?: 1 | 2 | 3;
   /** Legacy alias for `detail` preserved for backwards compatibility. */
   detailLevel?: ChakraDetailLevel;
@@ -15,7 +25,7 @@ export interface BuildChakraConfig {
   MIRROR?: boolean;
   /** Progress ring tick count (default 108). */
   ringTicks?: number;
-  /** Whether to include static 108-tick outer ring (default true on detail 3). */
+  /** Whether to include static 108-tick outer ring (default true on detail >= 2). */
   includeRing?: boolean;
   /** Whether to include spin-trail <use> layers (default true on detail 3). */
   includeTrail?: boolean;
@@ -28,6 +38,12 @@ export interface BuildChakraConfig {
     bladeL?: number;
     bladeH?: number;
     petalScale?: number;
+    rimInnerR?: number;
+    rimTipR?: number;
+    toothLeanFrac?: number;
+    tongueScale?: number;
+    outerPetalLen?: number;
+    innerPetalLen?: number;
   };
 }
 
@@ -39,9 +55,11 @@ export const CHAKRA_COLORS = {
   cream: '#F5E6B8',
   glow: '#FFF4D6',
   blade: '#0A0703',
+  amberDark: '#3A2508',
   petalLitInner: '#3A2508',
   petalLitOuter: '#120B03',
   ember: '#4A2E0A',
+  emberCenter: '#1A1004',
   coreInner: '#FFF9E6',
   coreMid: '#FFE6A0',
 } as const;
@@ -111,7 +129,7 @@ function evalCubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: number): Pt {
   ];
 }
 
-/** Ribbon half-width w(t)/2 profile anchored to w(0)=0.014R, w(0.30)=0.052R, w(1)=0.026R. */
+/** Ribbon width profile anchored to w(0)=0.014R, w(0.30)=0.052R, w(1)=0.026R. */
 function ribbonWidthAt(t: number, R: number, wMid: number, wEnd: number, isFavicon: boolean): number {
   const scale = isFavicon ? 1.55 : 1.0;
   const w0 = 0.014 * R * scale;
@@ -146,36 +164,10 @@ function resolveDetailLevel(config: BuildChakraConfig): 1 | 2 | 3 {
   return 3;
 }
 
-/**
- * Pure, deterministic parametric Sudarshana Chakra SVG mandala builder.
- * Generates bold tattoo-flash vector geometry in viewBox "-500 -500 1000 1000" (R = 420)
- * using reusable <defs> arm, petal & eye primitives repeated with <use transform="rotate(...)">.
- */
-export function buildChakra(config: BuildChakraConfig = {}): string {
-  const detail = resolveDetailLevel(config);
-  const rawArms = config.N ?? config.arms ?? 11;
-  const N = detail === 1 ? 8 : Math.max(9, Math.min(13, Math.round(rawArms)));
-  const size = Math.max(16, Math.round(config.size ?? 640));
-  const mirrored = Boolean(config.MIRROR);
-  const ringTicks = Math.max(12, Math.round(config.ringTicks ?? 108));
-  const includeRing = config.includeRing ?? detail === 3;
-  const includeTrail = config.includeTrail ?? detail === 3;
-
-  const tCfg = config.tuning ?? {};
-  const R = CHAKRA_VIEWBOX_R; // 420 units in [-500..500]
-  const S = tCfg.S ?? (detail === 1 ? 1.35 : 1.9);
-  const A = tCfg.A ?? 0.075;
-  const wMid = tCfg.wMid ?? (detail === 1 ? 0.08 : 0.052);
-  const wEnd = tCfg.wEnd ?? (detail === 1 ? 0.042 : 0.026);
-  const bladeL = (tCfg.bladeL ?? (detail === 1 ? 0.31 : 0.255)) * R;
-  const bladeH = (tCfg.bladeH ?? (detail === 1 ? 0.088 : 0.068)) * R;
-  const petalScale = tCfg.petalScale ?? 1.18;
-
-  // =========================================================================
-  // 1. CANONICAL RIBBON SPINE (64 samples -> simplified <= 22 Catmull-Rom cubics per side)
-  // =========================================================================
+/** Shared canonical ribbon + center-line geometry builder. */
+function buildCanonicalRibbon(R: number, S: number, A: number, wMid: number, wEnd: number, isFavicon: boolean) {
   const rawSamples = 64;
-  const keepStep = 3; // 22 points -> 21 cubic Beziers per side (<= 24 segments limit)
+  const keepStep = 3;
   const leftEdgePts: Pt[] = [];
   const rightEdgePts: Pt[] = [];
   const spineCenterPts: Pt[] = [];
@@ -185,9 +177,9 @@ export function buildChakra(config: BuildChakraConfig = {}): string {
     if (s % keepStep !== 0 && s !== rawSamples) continue;
     const sp = spinePointAt(t, R, S, A);
     const tang = spineTangentAt(t, R, S, A);
-    const nx = -tang[1]; // +90 deg clockwise normal
+    const nx = -tang[1];
     const ny = tang[0];
-    const hw = ribbonWidthAt(t, R, wMid, wEnd, detail === 1) * 0.5;
+    const hw = ribbonWidthAt(t, R, wMid, wEnd, isFavicon) * 0.5;
     leftEdgePts.push([sp[0] + nx * hw, sp[1] + ny * hw]);
     rightEdgePts.push([sp[0] - nx * hw, sp[1] - ny * hw]);
     if (t >= 0.115) {
@@ -208,46 +200,19 @@ export function buildChakra(config: BuildChakraConfig = {}): string {
         catmullRomToCubicSegments(spineCenterPts)
       : '';
 
-  const armStrokeW = detail === 1 ? 0.026 * R : 0.013 * R; // bold >= 0.013R outline (~1.5px at 32px)
-  const bladeStrokeW = detail === 1 ? 0.026 * R : 0.0155 * R;
-  const creamLineW = 0.0038 * R;
+  return { ribbonD, centerLineD };
+}
 
-  // =========================================================================
-  // 2. CANONICAL EYE KNOT (#dwarka-eye) + 4 POSITIONS ON CANONICAL ARM
-  // =========================================================================
-  const eyeLen = 0.085 * R;
-  const eyeHalfH = 0.55 * eyeLen;
-  const eyeOutlineW = 0.008 * R;
-  const eyeAlmondD = `M ${f1(-0.5 * eyeLen)} 0 Q 0 ${f1(-eyeHalfH)} ${f1(0.5 * eyeLen)} 0 Q 0 ${f1(eyeHalfH)} ${f1(-0.5 * eyeLen)} 0 Z`;
-
-  const eyeDef =
-    detail === 1
-      ? ''
-      : detail === 2
-        ? `<g id="dwarka-eye"><path d="${eyeAlmondD}" fill="${CHAKRA_COLORS.cream}" fill-opacity="0.9" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(eyeOutlineW)}" stroke-linejoin="round" /></g>`
-        : `<g id="dwarka-eye"><path d="${eyeAlmondD}" fill="${CHAKRA_COLORS.cream}" fill-opacity="0.9" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(eyeOutlineW)}" stroke-linejoin="round" /><ellipse cx="0" cy="0" rx="${f1(0.11 * eyeLen)}" ry="${f1(0.08 * eyeLen)}" fill="${CHAKRA_COLORS.blade}" /></g>`;
-
-  const eyePlacements: Array<{ t: number; sc: number }> = [
-    { t: 0.2, sc: 1.0 },
-    { t: 0.4, sc: 1.0 },
-    { t: 0.6, sc: 1.0 },
-    { t: 0.82, sc: 0.7 },
-  ];
-  const eyeUsesMarkup =
-    detail === 1
-      ? ''
-      : eyePlacements
-          .map(({ t, sc }) => {
-            const p = spinePointAt(t, R, S, A);
-            const tg = spineTangentAt(t, R, S, A);
-            const deg = (Math.atan2(tg[1], tg[0]) * 180) / Math.PI;
-            return `<use href="#dwarka-eye" transform="translate(${f1(p[0])} ${f1(p[1])}) rotate(${f1(deg)}) scale(${sc})" />`;
-          })
-          .join('');
-
-  // =========================================================================
-  // 3. CANONICAL HEAVY TRAILING BLADE (#dwarka-blade) AT t = 1
-  // =========================================================================
+/** Shared canonical blade <g id="dwarka-blade"> at spine endpoint t=1. */
+function buildBladePrimitive(
+  R: number,
+  S: number,
+  A: number,
+  bladeL: number,
+  bladeH: number,
+  bladeStrokeW: number,
+  detail: 1 | 2 | 3
+): string {
   const endPt = spinePointAt(1, R, S, A);
   const endTg = spineTangentAt(1, R, S, A);
   const endDeg = (Math.atan2(endTg[1], endTg[0]) * 180) / Math.PI;
@@ -263,166 +228,336 @@ export function buildChakra(config: BuildChakraConfig = {}): string {
   const bladeHighlightD = `M ${f1(0.15 * L)} ${f1(-0.04 * h)} Q ${f1(0.45 * L)} ${f1(0.06 * h)} ${f1(0.7 * L)} ${f1(-0.14 * h)}`;
   const bladeFoldD = `M ${f1(0.04 * L)} ${f1(0.32 * h)} Q ${f1(0.16 * L)} 0 ${f1(0.04 * L)} ${f1(-0.32 * h)}`;
 
-  const bladeDef = [
+  return [
     `<g id="dwarka-blade" transform="translate(${f1(endPt[0])} ${f1(endPt[1])}) rotate(${f1(endDeg)})">`,
     `<path d="${bladePathD}" fill="${CHAKRA_COLORS.blade}" />`,
     detail >= 2 ? `<path d="${bladePathD}" fill="url(#dwarka-blade-grad)" />` : '',
     `<path d="${bladePathD}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(bladeStrokeW)}" stroke-linejoin="round" />`,
     detail >= 2
-      ? `<path d="${bladeHighlightD}" fill="none" stroke="${CHAKRA_COLORS.lightGold}" stroke-width="${f1(0.0055 * R)}" stroke-opacity="0.68" stroke-linecap="round" />` +
+      ? `<path d="${bladeHighlightD}" fill="none" stroke="${CHAKRA_COLORS.lightGold}" stroke-width="${f1(0.0055 * R)}" stroke-opacity="0.72" stroke-linecap="round" />` +
         `<path d="${bladeFoldD}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.005 * R)}" stroke-opacity="0.78" stroke-linecap="round" />`
       : '',
     `</g>`,
   ].join('');
+}
+
+/**
+ * Pure, deterministic parametric Sudarshana Chakra SVG builder (v2 saw-tooth disc with lotus hub,
+ * flame tongues, and 12 curled blade horns; v1 preserved via CHAKRA_STYLE='v1').
+ */
+export function buildChakra(config: BuildChakraConfig = {}): string {
+  const style: ChakraStyleVersion = config.CHAKRA_STYLE ?? config.style ?? 'v2';
+  if (style === 'v1') {
+    return buildChakraV1(config);
+  }
+  return buildChakraV2(config);
+}
+
+function buildChakraV2(config: BuildChakraConfig): string {
+  const detail = resolveDetailLevel(config);
+  const N = detail === 1 ? 8 : 12; // Exact 12-fold symmetry on loader/emblem (8 on 32px favicon)
+  const teethCount = detail === 1 ? 24 : 108;
+  const size = Math.max(16, Math.round(config.size ?? 640));
+  const mirrored = Boolean(config.MIRROR);
+  const teethLean: ChakraTeethLean = config.TEETH_LEAN ?? 'forward';
+  const ringTicks = Math.max(12, Math.round(config.ringTicks ?? 108));
+  const includeRing = config.includeRing ?? detail >= 2;
+  const includeTrail = config.includeTrail ?? detail === 3;
+
+  const tCfg = config.tuning ?? {};
+  const R = CHAKRA_VIEWBOX_R; // 420 units in [-500..500]
+  const S = tCfg.S ?? (detail === 1 ? 1.3 : 1.88);
+  const A = tCfg.A ?? 0.072;
+  const wMid = tCfg.wMid ?? (detail === 1 ? 0.08 : 0.052);
+  const wEnd = tCfg.wEnd ?? (detail === 1 ? 0.042 : 0.026);
+  const bladeL = (tCfg.bladeL ?? (detail === 1 ? 0.31 : 0.27)) * R;
+  const bladeH = (tCfg.bladeH ?? (detail === 1 ? 0.088 : 0.068)) * R;
+  const rimInnerR = (tCfg.rimInnerR ?? (detail === 1 ? 0.72 : 0.74)) * R;
+  const rimTipR = (tCfg.rimTipR ?? (detail === 1 ? 0.9 : 0.875)) * R;
+  const toothLeanFrac = tCfg.toothLeanFrac ?? 0.85;
+  const tongueScale = tCfg.tongueScale ?? 1.0;
+  const outerPetalLen = (tCfg.outerPetalLen ?? 0.26) * R;
+  const innerPetalLen = (tCfg.innerPetalLen ?? 0.17) * R;
 
   // =========================================================================
-  // 4. CANONICAL SCALLOPED SPIRAL PETAL (#dwarka-petal) WITH EMBER + 2 WISPS
+  // 1. SERRATED RIM (108 asymmetric saw teeth as ONE closed path + 36 valley jewels + 0.74R gold ring)
   // =========================================================================
-  const petalCubics: Array<[Pt, Pt, Pt, Pt]> = [
-    [[0.12, 0], [0.16, -0.14], [0.3, -0.22], [0.42, -0.19]],
-    [[0.42, -0.19], [0.48, -0.17], [0.5, -0.21], [0.55, -0.18]],
-    [[0.55, -0.18], [0.62, -0.14], [0.68, -0.06], [0.66, 0.0]],
-    [[0.66, 0.0], [0.68, 0.07], [0.62, 0.15], [0.55, 0.17]],
-    [[0.55, 0.17], [0.5, 0.2], [0.48, 0.16], [0.42, 0.18]],
-    [[0.42, 0.18], [0.3, 0.22], [0.16, 0.14], [0.12, 0]],
-  ];
-  const basePetalGap = Math.PI / N;
-  const twirledPetalPts: Pt[] = [];
-  for (let c = 0; c < petalCubics.length; c++) {
-    const [q0, q1, q2, q3] = petalCubics[c];
-    const subSteps = 4; // 6 * 4 = 24 smooth anchor points around scalloped contour
-    for (let st = 0; st < subSteps; st++) {
-      const pt = evalCubic(q0, q1, q2, q3, st / subSteps);
-      const scaled: Pt = [pt[0] * R * petalScale, pt[1] * R * petalScale];
-      twirledPetalPts.push(twirlPoint(scaled, basePetalGap, R, S));
+  const dTheta = (Math.PI * 2) / teethCount;
+  const rimSegs: string[] = [];
+  for (let k = 0; k < teethCount; k++) {
+    const a0 = k * dTheta;
+    const a1 = (k + 1) * dTheta;
+    const leanPos = teethLean === 'forward' ? toothLeanFrac : 1 - toothLeanFrac;
+    const aTip = a0 + leanPos * dTheta;
+    const aMid = teethLean === 'forward' ? a0 + 0.42 * dTheta : a0 + 0.58 * dTheta;
+    const rCtrl = rimInnerR + (rimTipR - rimInnerR) * 0.34;
+    const x0 = Math.cos(a0) * rimInnerR;
+    const y0 = Math.sin(a0) * rimInnerR;
+    const xc = Math.cos(aMid) * rCtrl;
+    const yc = Math.sin(aMid) * rCtrl;
+    const xt = Math.cos(aTip) * rimTipR;
+    const yt = Math.sin(aTip) * rimTipR;
+    const x1 = Math.cos(a1) * rimInnerR;
+    const y1 = Math.sin(a1) * rimInnerR;
+    if (k === 0) {
+      rimSegs.push(`M ${f1(x0)} ${f1(y0)}`);
+    }
+    if (teethLean === 'forward') {
+      rimSegs.push(`Q ${f1(xc)} ${f1(yc)}, ${f1(xt)} ${f1(yt)} L ${f1(x1)} ${f1(y1)}`);
+    } else {
+      rimSegs.push(`L ${f1(xt)} ${f1(yt)} Q ${f1(xc)} ${f1(yc)}, ${f1(x1)} ${f1(y1)}`);
     }
   }
-  // Close smooth cubic contour back to start
-  twirledPetalPts.push(twirledPetalPts[0]);
-  const petalD =
-    `M ${f1(twirledPetalPts[0][0])} ${f1(twirledPetalPts[0][1])}` +
-    catmullRomToCubicSegments(twirledPetalPts) +
-    ' Z';
+  const serratedRimD = rimSegs.join(' ') + ' Z';
+  const rimStrokeW = detail === 1 ? 0.028 * R : 0.006 * R;
 
-  // Two twirled S-curve flame wisps inside each petal (detail 3 only)
-  const makePetalWisp = (ySign: number): string => {
-    const rawWisp: Pt[] = [];
-    for (let i = 0; i <= 6; i++) {
-      const u = i / 6;
-      const rx = (0.24 + u * 0.28) * R * petalScale;
-      const ry = (ySign * 0.055 + Math.sin(u * Math.PI * 1.5) * 0.025 * ySign) * R * petalScale;
-      rawWisp.push(twirlPoint([rx, ry], basePetalGap, R, S));
+  // 36 cream jewel dots at r = 0.80R positioned in the valley recess just below teeth in z-order (detail 3 only)
+  const jewelDots: string[] = [];
+  if (detail === 3) {
+    const jewelCount = 36;
+    const rJewel = 0.785 * R;
+    const jewelRad = 0.011 * R;
+    for (let j = 0; j < jewelCount; j++) {
+      const kIdx = j * 3;
+      const offsetFrac = teethLean === 'forward' ? 0.12 : 0.88;
+      const a = (kIdx + offsetFrac) * dTheta;
+      jewelDots.push(
+        `<circle class="chakra-detail-3" cx="${f1(Math.cos(a) * rJewel)}" cy="${f1(Math.sin(a) * rJewel)}" r="${f1(jewelRad)}" fill="${CHAKRA_COLORS.cream}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.003 * R)}" />`
+      );
     }
-    return `<path d="M ${f1(rawWisp[0][0])} ${f1(rawWisp[0][1])}${catmullRomToCubicSegments(rawWisp)}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.0045 * R)}" stroke-opacity="0.7" stroke-linecap="round" />`;
-  };
+  }
 
-  const petalDef =
+  // =========================================================================
+  // 2. CANONICAL RIBBON + 3 LARGER EYE KNOTS + HEAVY TRAILING BLADE
+  // =========================================================================
+  const { ribbonD, centerLineD } = buildCanonicalRibbon(R, S, A, wMid, wEnd, detail === 1);
+  const armStrokeW = detail === 1 ? 0.034 * R : 0.013 * R;
+  const bladeStrokeW = detail === 1 ? 0.036 * R : 0.0155 * R;
+  const creamLineW = 0.0038 * R;
+
+  // 3 larger eye knots along long arm stem (0.105R vs v1's 0.085R)
+  const eyeLen = 0.105 * R;
+  const eyeHalfH = 0.54 * eyeLen;
+  const eyeOutlineW = 0.0085 * R;
+  const eyeAlmondD = `M ${f1(-0.5 * eyeLen)} 0 Q 0 ${f1(-eyeHalfH)} ${f1(0.5 * eyeLen)} 0 Q 0 ${f1(eyeHalfH)} ${f1(-0.5 * eyeLen)} 0 Z`;
+
+  const eyeDef =
     detail === 1
       ? ''
       : detail === 2
-        ? `<g id="dwarka-petal"><path d="${petalD}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.008 * R)}" stroke-opacity="0.85" stroke-linejoin="round" /></g>`
-        : `<g id="dwarka-petal"><path d="${petalD}" fill="url(#dwarka-petal-grad)" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.008 * R)}" stroke-opacity="0.85" stroke-linejoin="round" />${makePetalWisp(-1)}${makePetalWisp(1)}</g>`;
+        ? `<g id="dwarka-eye"><path d="${eyeAlmondD}" fill="${CHAKRA_COLORS.cream}" fill-opacity="0.9" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(eyeOutlineW)}" stroke-linejoin="round" /></g>`
+        : `<g id="dwarka-eye"><path d="${eyeAlmondD}" fill="${CHAKRA_COLORS.cream}" fill-opacity="0.92" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(eyeOutlineW)}" stroke-linejoin="round" /><ellipse class="chakra-detail-3" cx="0" cy="0" rx="${f1(0.11 * eyeLen)}" ry="${f1(0.08 * eyeLen)}" fill="${CHAKRA_COLORS.blade}" /></g>`;
+
+  const eyePlacements: Array<{ t: number; sc: number }> = [
+    { t: 0.28, sc: 1.0 },
+    { t: 0.52, sc: 0.96 },
+    { t: 0.76, sc: 0.84 },
+  ];
+  const eyeUsesMarkup =
+    detail === 1
+      ? ''
+      : eyePlacements
+          .map(({ t, sc }) => {
+            const p = spinePointAt(t, R, S, A);
+            const tg = spineTangentAt(t, R, S, A);
+            const deg = (Math.atan2(tg[1], tg[0]) * 180) / Math.PI;
+            return `<use href="#dwarka-eye" transform="translate(${f1(p[0])} ${f1(p[1])}) rotate(${f1(deg)}) scale(${sc})" />`;
+          })
+          .join('');
+
+  const bladeDef = buildBladePrimitive(R, S, A, bladeL, bladeH, bladeStrokeW, detail);
 
   // =========================================================================
-  // 5. CYCLIC OVERLAP PATCH CLIPPING WEDGE (Inner arm 0 weaving cleanly over N-1)
+  // 3. 12 FLAME TONGUES BETWEEN LONG ARMS (#dwarka-tongue)
   // =========================================================================
-  // Covers arm 0's inner root crossing sector (-78° to +10° out to 0.36R) cleanly without bisecting any eye knot
+  const tongueCubics: Array<[Pt, Pt, Pt, Pt]> = [
+    [[0.2, 0], [0.26, -0.05], [0.34, -0.06], [0.42, -0.045]],
+    [[0.42, -0.045], [0.52, -0.025], [0.6, -0.035], [0.68, -0.075]],
+    [[0.68, -0.075], [0.665, -0.04], [0.64, -0.01], [0.6, 0.01]],
+    [[0.6, 0.01], [0.52, 0.045], [0.4, 0.055], [0.3, 0.04]],
+    [[0.3, 0.04], [0.25, 0.03], [0.21, 0.015], [0.2, 0]],
+  ];
+  const baseTongueAng = Math.PI / N;
+  const twirledTonguePts: Pt[] = [];
+  for (let c = 0; c < tongueCubics.length; c++) {
+    const [q0, q1, q2, q3] = tongueCubics[c];
+    const steps = 4;
+    for (let st = 0; st < steps; st++) {
+      const pt = evalCubic(q0, q1, q2, q3, st / steps);
+      twirledTonguePts.push(twirlPoint([pt[0] * R * tongueScale, pt[1] * R * tongueScale], baseTongueAng, R, S));
+    }
+  }
+  twirledTonguePts.push(twirledTonguePts[0]);
+  const tongueD =
+    `M ${f1(twirledTonguePts[0][0])} ${f1(twirledTonguePts[0][1])}` +
+    catmullRomToCubicSegments(twirledTonguePts) +
+    ' Z';
+
+  const tongueHiPts: Pt[] = [];
+  for (let i = 0; i <= 5; i++) {
+    const u = i / 5;
+    const rx = (0.28 + u * 0.28) * R * tongueScale;
+    const ry = (-0.008 - u * 0.012) * R * tongueScale;
+    tongueHiPts.push(twirlPoint([rx, ry], baseTongueAng, R, S));
+  }
+  const tongueHiD = `M ${f1(tongueHiPts[0][0])} ${f1(tongueHiPts[0][1])}${catmullRomToCubicSegments(tongueHiPts)}`;
+
+  const tMidA = twirlPoint([0.44 * R * tongueScale, -0.004 * R * tongueScale], baseTongueAng, R, S);
+  const tMidB = twirlPoint([0.46 * R * tongueScale, -0.005 * R * tongueScale], baseTongueAng, R, S);
+  const tongueEyeDeg = (Math.atan2(tMidB[1] - tMidA[1], tMidB[0] - tMidA[0]) * 180) / Math.PI;
+
+  const tongueDef =
+    detail === 1
+      ? ''
+      : [
+          `<g id="dwarka-tongue">`,
+          `<path d="${tongueD}" fill="${CHAKRA_COLORS.blade}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.011 * R)}" stroke-linejoin="round" />`,
+          `<path d="${tongueHiD}" fill="none" stroke="${CHAKRA_COLORS.lightGold}" stroke-width="${f1(0.0042 * R)}" stroke-opacity="0.72" stroke-linecap="round" />`,
+          `<use href="#dwarka-eye" transform="translate(${f1(tMidA[0])} ${f1(tMidA[1])}) rotate(${f1(tongueEyeDeg)}) scale(0.56)" />`,
+          `</g>`,
+        ].join('');
+
+  // =========================================================================
+  // 4. LOTUS HUB PRIMITIVES (8 outer pointed petals + 8 offset inner petals + 16 dots + cream core)
+  // =========================================================================
+  const makeHubPetalD = (len: number, halfW: number): string =>
+    `M 0 0 C ${f1(len * 0.28)} ${f1(-halfW)}, ${f1(len * 0.68)} ${f1(-halfW * 0.86)}, ${f1(len)} 0 C ${f1(len * 0.68)} ${f1(halfW * 0.86)}, ${f1(len * 0.28)} ${f1(halfW)}, 0 0 Z`;
+
+  const outerHubPetalD = makeHubPetalD(outerPetalLen, outerPetalLen * 0.28);
+  const innerHubPetalD = makeHubPetalD(innerPetalLen, innerPetalLen * 0.32);
+
+  const hubPetalDefs =
+    detail === 1
+      ? ''
+      : [
+          `<g id="dwarka-hub-outer-petal">`,
+          `<path d="${outerHubPetalD}" fill="${CHAKRA_COLORS.blade}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.011 * R)}" stroke-linejoin="round" />`,
+          `<line x1="${f1(0.055 * R)}" y1="0" x2="${f1(outerPetalLen * 0.86)}" y2="0" stroke="${CHAKRA_COLORS.cream}" stroke-width="${f1(0.0036 * R)}" stroke-opacity="0.86" stroke-linecap="round" />`,
+          `</g>`,
+          `<g id="dwarka-hub-inner-petal">`,
+          `<path d="${innerHubPetalD}" fill="${CHAKRA_COLORS.gold}" fill-opacity="0.25" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.009 * R)}" stroke-linejoin="round" />`,
+          `</g>`,
+        ].join('');
+
+  const hubOuterUses =
+    detail === 1
+      ? ''
+      : Array.from({ length: 8 }, (_, k) => `<use href="#dwarka-hub-outer-petal" transform="rotate(${k * 45})" />`).join('');
+  const hubInnerUses =
+    detail === 1
+      ? ''
+      : Array.from({ length: 8 }, (_, k) => `<use href="#dwarka-hub-inner-petal" transform="rotate(${k * 45 + 22.5})" />`).join('');
+
+  const hubDotsMarkup =
+    detail === 3
+      ? Array.from({ length: 16 }, (_, k) => {
+          const a = (k / 16) * Math.PI * 2;
+          const rDot = 0.09 * R;
+          return `<circle class="chakra-detail-3" cx="${f1(Math.cos(a) * rDot)}" cy="${f1(Math.sin(a) * rDot)}" r="${f1(0.007 * R)}" fill="${CHAKRA_COLORS.cream}" />`;
+        }).join('')
+      : '';
+
+  const hubWisps: string[] = [];
+  if (detail === 3) {
+    for (let w = 0; w < 12; w++) {
+      const a0 = (w / 12) * Math.PI * 2;
+      const wPts: Pt[] = [];
+      for (let s = 0; s <= 4; s++) {
+        const u = s / 4;
+        const rr = (0.024 + u * 0.056) * R;
+        const aa = a0 - (u * 120 * Math.PI) / 180;
+        wPts.push([Math.cos(aa) * rr, Math.sin(aa) * rr]);
+      }
+      hubWisps.push(
+        `<path class="chakra-detail-3" d="M ${f1(wPts[0][0])} ${f1(wPts[0][1])}${catmullRomToCubicSegments(wPts)}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.0036 * R)}" stroke-opacity="0.88" stroke-linecap="round" />`
+      );
+    }
+  }
+
+  const hubCore =
+    detail === 1
+      ? `<circle cx="0" cy="0" r="${f1(0.145 * R)}" fill="${CHAKRA_COLORS.cream}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.032 * R)}" />`
+      : `<circle cx="0" cy="0" r="${f1(0.125 * R)}" fill="url(#dwarka-core-grad)" />${hubWisps.join('')}<circle cx="0" cy="0" r="${f1(0.055 * R)}" fill="${CHAKRA_COLORS.coreInner}" stroke="${CHAKRA_COLORS.lightGold}" stroke-width="${f1(0.004 * R)}" stroke-opacity="0.85" />`;
+
+  const hubGroup =
+    detail === 1
+      ? hubCore
+      : `<g id="dwarka-chakra-hub" data-hub="1">${hubOuterUses}${hubInnerUses}${hubDotsMarkup}${hubCore}</g>`;
+
+  // =========================================================================
+  // 5. CYCLIC OVERLAP PATCH CLIPPING WEDGE FOR 12 ARMS
+  // =========================================================================
   const clipR = 0.36 * R;
   const clipA0 = (-78 * Math.PI) / 180;
   const clipA1 = (10 * Math.PI) / 180;
   const seamClipD = `M 0 0 L ${f1(Math.cos(clipA0) * clipR)} ${f1(Math.sin(clipA0) * clipR)} A ${f1(clipR)} ${f1(clipR)} 0 0 1 ${f1(Math.cos(clipA1) * clipR)} ${f1(Math.sin(clipA1) * clipR)} Z`;
 
   // =========================================================================
-  // 6. CENTER BURST, 14 MICRO-WISPS & 3 THIN SPIRAL LINES
-  // =========================================================================
-  const microWisps: string[] = [];
-  if (detail === 3) {
-    for (let w = 0; w < 14; w++) {
-      const a0 = (w / 14) * Math.PI * 2;
-      const wPts: Pt[] = [];
-      for (let s = 0; s <= 5; s++) {
-        const u = s / 5;
-        const r = (0.04 + u * 0.10) * R;
-        const a = a0 - (u * 140 * Math.PI) / 180; // trails spiral direction
-        wPts.push([Math.cos(a) * r, Math.sin(a) * r]);
-      }
-      microWisps.push(
-        `<path d="M ${f1(wPts[0][0])} ${f1(wPts[0][1])}${catmullRomToCubicSegments(wPts)}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.004 * R)}" stroke-opacity="0.86" stroke-linecap="round" />`
-      );
-    }
-    for (let ringIdx = 0; ringIdx < 3; ringIdx++) {
-      const r0 = (0.032 + ringIdx * 0.022) * R;
-      const spPts: Pt[] = [];
-      for (let s = 0; s <= 12; s++) {
-        const u = s / 12;
-        const a = ringIdx * 2.1 + u * Math.PI * 1.45;
-        const rr = r0 * (1 + u * 0.35);
-        spPts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
-      }
-      microWisps.push(
-        `<path d="M ${f1(spPts[0][0])} ${f1(spPts[0][1])}${catmullRomToCubicSegments(spPts)}" fill="none" stroke="${CHAKRA_COLORS.cream}" stroke-width="${f1(0.0025 * R)}" stroke-opacity="0.52" stroke-linecap="round" />`
-      );
-    }
-  }
-
-  const centerLayer =
-    detail === 1
-      ? `<circle cx="0" cy="0" r="${f1(0.11 * R)}" fill="${CHAKRA_COLORS.cream}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.014 * R)}" />`
-      : detail === 2
-        ? `<circle cx="0" cy="0" r="${f1(0.065 * R)}" fill="${CHAKRA_COLORS.cream}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.01 * R)}" />`
-        : `<g style="mix-blend-mode:screen"><circle cx="0" cy="0" r="${f1(0.22 * R)}" fill="url(#dwarka-core-grad)" />${microWisps.join('')}<circle cx="0" cy="0" r="${f1(0.055 * R)}" fill="${CHAKRA_COLORS.coreInner}" /></g>`;
-
-  // =========================================================================
-  // 7. GRADIENTS + <DEFS> CANONICAL PRIMITIVES
+  // 6. <DEFS> GRADIENTS & CANONICAL SYMBOLS
   // =========================================================================
   const defs = [
     `<defs>`,
     `<radialGradient id="dwarka-outer-glow" cx="50%" cy="50%" r="50%">`,
-    `<stop offset="0%" stop-color="${CHAKRA_COLORS.gold}" stop-opacity="0.10" />`,
-    `<stop offset="55%" stop-color="${CHAKRA_COLORS.deepGold}" stop-opacity="0.04" />`,
-    `<stop offset="100%" stop-color="${CHAKRA_COLORS.gold}" stop-opacity="0" />`,
+    `<stop offset="0%" stop-color="${CHAKRA_COLORS.ember}" stop-opacity="0.35" />`,
+    `<stop offset="58%" stop-color="${CHAKRA_COLORS.ember}" stop-opacity="0.16" />`,
+    `<stop offset="100%" stop-color="${CHAKRA_COLORS.ember}" stop-opacity="0" />`,
     `</radialGradient>`,
-    `<radialGradient id="dwarka-petal-grad" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${f1(0.75 * R)}">`,
-    `<stop offset="16%" stop-color="${CHAKRA_COLORS.petalLitInner}" stop-opacity="0.96" />`,
-    `<stop offset="56%" stop-color="${CHAKRA_COLORS.ember}" stop-opacity="0.78" />`,
-    `<stop offset="100%" stop-color="#221405" stop-opacity="0.92" />`,
+    `<radialGradient id="dwarka-ember-body-grad" cx="50%" cy="50%" r="50%">`,
+    `<stop offset="0%" stop-color="${CHAKRA_COLORS.emberCenter}" stop-opacity="1" />`,
+    `<stop offset="100%" stop-color="${CHAKRA_COLORS.blade}" stop-opacity="1" />`,
     `</radialGradient>`,
-    `<linearGradient id="dwarka-blade-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${f1(0.5 * L)}" y2="0">`,
+    `<linearGradient id="dwarka-blade-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${f1(0.5 * bladeL)}" y2="0">`,
     `<stop offset="0%" stop-color="${CHAKRA_COLORS.deepGold}" stop-opacity="0.22" />`,
     `<stop offset="100%" stop-color="${CHAKRA_COLORS.blade}" stop-opacity="0" />`,
     `</linearGradient>`,
     `<radialGradient id="dwarka-core-grad" cx="50%" cy="50%" r="50%">`,
     `<stop offset="0%" stop-color="${CHAKRA_COLORS.coreInner}" stop-opacity="1" />`,
-    `<stop offset="28%" stop-color="${CHAKRA_COLORS.coreMid}" stop-opacity="0.88" />`,
+    `<stop offset="42%" stop-color="${CHAKRA_COLORS.coreMid}" stop-opacity="0.78" />`,
     `<stop offset="100%" stop-color="${CHAKRA_COLORS.coreMid}" stop-opacity="0" />`,
     `</radialGradient>`,
     `<path id="dwarka-stem-fill" d="${ribbonD}" fill="${CHAKRA_COLORS.blade}" />`,
     `<g id="dwarka-stem-stroke">`,
     `<path d="${ribbonD}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(armStrokeW)}" stroke-linejoin="round" />`,
     detail >= 2 && centerLineD
-      ? `<path d="${centerLineD}" fill="none" stroke="${CHAKRA_COLORS.cream}" stroke-width="${f1(creamLineW)}" stroke-opacity="0.85" stroke-linecap="round" />`
+      ? `<path d="${centerLineD}" fill="none" stroke="${CHAKRA_COLORS.cream}" stroke-width="${f1(creamLineW)}" stroke-opacity="0.86" stroke-linecap="round" />`
       : '',
     `</g>`,
     eyeDef,
     detail >= 2 ? `<g id="dwarka-stem-eyes">${eyeUsesMarkup}</g>` : '',
-    petalDef,
+    tongueDef,
     bladeDef,
+    hubPetalDefs,
     `<clipPath id="dwarka-seam-clip"><path d="${seamClipD}" /></clipPath>`,
     `</defs>`,
   ].join('');
 
   // =========================================================================
-  // 8. ASSEMBLE LAYERED MANDALA ROTOR (<use transform="rotate(...)"> REUSE)
+  // 7. ASSEMBLE LAYERS BACK-TO-FRONT
   // =========================================================================
   const anglesDeg = Array.from({ length: N }, (_, i) => Number(((i * 360) / N).toFixed(1)));
 
-  const petalsLayer =
+  const emberBodyLayer =
     detail === 1
       ? ''
-      : `<g id="dwarka-layer-petals">${anglesDeg
+      : `<circle id="dwarka-ember-body" cx="0" cy="0" r="${f1(rimInnerR)}" fill="url(#dwarka-ember-body-grad)" />`;
+
+  const rimLayer = [
+    `<g id="dwarka-layer-rim">`,
+    jewelDots.join(''),
+    `<path d="${serratedRimD}" fill="${detail === 1 ? CHAKRA_COLORS.blade : CHAKRA_COLORS.amberDark}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(rimStrokeW)}" stroke-linejoin="round" />`,
+    detail >= 2
+      ? `<circle cx="0" cy="0" r="${f1(rimInnerR)}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.012 * R)}" />`
+      : '',
+    `</g>`,
+  ].join('');
+
+  const tonguesLayer =
+    detail === 1
+      ? ''
+      : `<g id="dwarka-layer-tongues">${anglesDeg
           .map(
             (deg, i) =>
-              `<g class="chakra-arm-anim" data-arm-idx="${i}"><use href="#dwarka-petal" transform="rotate(${deg})" /></g>`
+              `<g class="chakra-arm-anim" data-arm-idx="${i}"><use href="#dwarka-tongue" transform="rotate(${deg})" /></g>`
           )
           .join('')}</g>`;
 
@@ -461,35 +596,33 @@ export function buildChakra(config: BuildChakraConfig = {}): string {
     )
     .join('')}</g>`;
 
-  const rotorGroup = [
+  const outerWheelGroup = [
     `<g id="dwarka-chakra-rotor"${mirrored ? ' transform="scale(-1,1)"' : ''}>`,
-    petalsLayer,
+    emberBodyLayer,
+    rimLayer,
+    tonguesLayer,
     ribbonFillsLayer,
     ribbonStrokesLayer,
     eyesLayer,
     seamPatchLayer,
     bladesLayer,
-    centerLayer,
     `</g>`,
   ].join('');
 
-  // =========================================================================
-  // 9. NON-ROTATING GLOW, STATIC 108-TICK RING & TRAIL COPIES
-  // =========================================================================
   const bgGlow =
-    detail === 3
-      ? `<circle id="dwarka-chakra-glow" cx="0" cy="0" r="${f1(1.4 * R)}" fill="url(#dwarka-outer-glow)" />`
+    detail >= 2
+      ? `<circle id="dwarka-chakra-glow" cx="0" cy="0" r="${f1(0.7 * R)}" fill="url(#dwarka-outer-glow)" />`
       : '';
 
   const ticksMarkup: string[] = [];
   if (includeRing) {
-    const r0 = 1.12 * R; // 470.4 inside [-500..500]
-    const r1 = 1.148 * R; // 482.2 cleanly inside 500
-    const tickW = 0.006 * R; // 2.5 units
+    const r0 = 1.1 * R;
+    const r1 = 1.116 * R;
+    const tickW = 0.006 * R;
     for (let k = 0; k < ringTicks; k++) {
       const a = -Math.PI / 2 + (k / ringTicks) * Math.PI * 2;
       ticksMarkup.push(
-        `<line class="chakra-tick" data-tick="${k}" x1="${f1(Math.cos(a) * r0)}" y1="${f1(Math.sin(a) * r0)}" x2="${f1(Math.cos(a) * r1)}" y2="${f1(Math.sin(a) * r1)}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(k % 9 === 0 ? tickW * 1.35 : tickW)}" stroke-linecap="round" stroke-opacity="0.12" />`
+        `<line class="chakra-tick" data-tick="${k}" x1="${f1(Math.cos(a) * r0)}" y1="${f1(Math.sin(a) * r0)}" x2="${f1(Math.cos(a) * r1)}" y2="${f1(Math.sin(a) * r1)}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(k % 9 === 0 ? tickW * 1.35 : tickW)}" stroke-linecap="round" stroke-opacity="0.10" />`
       );
     }
   }
@@ -499,5 +632,204 @@ export function buildChakra(config: BuildChakraConfig = {}): string {
     ? `<g id="dwarka-chakra-trails" style="display:none"><use id="dwarka-chakra-trail-2" href="#dwarka-chakra-rotor" opacity="0.10" /><use id="dwarka-chakra-trail-1" href="#dwarka-chakra-rotor" opacity="0.22" /></g>`
     : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" data-arms="${N}" data-detail="${detail}" aria-hidden="true">${defs}${bgGlow}${ring}${trails}<g id="dwarka-chakra-spin">${rotorGroup}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" stroke-linejoin="round" stroke-linecap="round" data-style="v2" data-arms="${N}" data-detail="${detail}" aria-hidden="true">${defs}${bgGlow}${ring}${trails}<g id="dwarka-chakra-spin">${outerWheelGroup}</g>${hubGroup}</svg>`;
+}
+
+/**
+ * Legacy v1 pinwheel artwork preserved cleanly for rollback via CHAKRA_STYLE = 'v1'.
+ */
+function buildChakraV1(config: BuildChakraConfig): string {
+  const detail = resolveDetailLevel(config);
+  const rawArms = config.N ?? config.arms ?? 11;
+  const N = detail === 1 ? 8 : Math.max(9, Math.min(13, Math.round(rawArms)));
+  const size = Math.max(16, Math.round(config.size ?? 640));
+  const mirrored = Boolean(config.MIRROR);
+  const ringTicks = Math.max(12, Math.round(config.ringTicks ?? 108));
+  const includeRing = config.includeRing ?? detail === 3;
+  const includeTrail = config.includeTrail ?? detail === 3;
+
+  const tCfg = config.tuning ?? {};
+  const R = CHAKRA_VIEWBOX_R;
+  const S = tCfg.S ?? (detail === 1 ? 1.35 : 1.9);
+  const A = tCfg.A ?? 0.075;
+  const wMid = tCfg.wMid ?? (detail === 1 ? 0.08 : 0.052);
+  const wEnd = tCfg.wEnd ?? (detail === 1 ? 0.042 : 0.026);
+  const bladeL = (tCfg.bladeL ?? (detail === 1 ? 0.31 : 0.255)) * R;
+  const bladeH = (tCfg.bladeH ?? (detail === 1 ? 0.088 : 0.068)) * R;
+  const petalScale = tCfg.petalScale ?? 1.18;
+
+  const { ribbonD, centerLineD } = buildCanonicalRibbon(R, S, A, wMid, wEnd, detail === 1);
+  const armStrokeW = detail === 1 ? 0.026 * R : 0.013 * R;
+  const bladeStrokeW = detail === 1 ? 0.026 * R : 0.0155 * R;
+  const creamLineW = 0.0038 * R;
+
+  const eyeLen = 0.085 * R;
+  const eyeHalfH = 0.55 * eyeLen;
+  const eyeOutlineW = 0.008 * R;
+  const eyeAlmondD = `M ${f1(-0.5 * eyeLen)} 0 Q 0 ${f1(-eyeHalfH)} ${f1(0.5 * eyeLen)} 0 Q 0 ${f1(eyeHalfH)} ${f1(-0.5 * eyeLen)} 0 Z`;
+
+  const eyeDef =
+    detail === 1
+      ? ''
+      : detail === 2
+        ? `<g id="dwarka-eye"><path d="${eyeAlmondD}" fill="${CHAKRA_COLORS.cream}" fill-opacity="0.9" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(eyeOutlineW)}" stroke-linejoin="round" /></g>`
+        : `<g id="dwarka-eye"><path d="${eyeAlmondD}" fill="${CHAKRA_COLORS.cream}" fill-opacity="0.9" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(eyeOutlineW)}" stroke-linejoin="round" /><ellipse cx="0" cy="0" rx="${f1(0.11 * eyeLen)}" ry="${f1(0.08 * eyeLen)}" fill="${CHAKRA_COLORS.blade}" /></g>`;
+
+  const eyePlacements: Array<{ t: number; sc: number }> = [
+    { t: 0.2, sc: 1.0 },
+    { t: 0.4, sc: 1.0 },
+    { t: 0.6, sc: 1.0 },
+    { t: 0.82, sc: 0.7 },
+  ];
+  const eyeUsesMarkup =
+    detail === 1
+      ? ''
+      : eyePlacements
+          .map(({ t, sc }) => {
+            const p = spinePointAt(t, R, S, A);
+            const tg = spineTangentAt(t, R, S, A);
+            const deg = (Math.atan2(tg[1], tg[0]) * 180) / Math.PI;
+            return `<use href="#dwarka-eye" transform="translate(${f1(p[0])} ${f1(p[1])}) rotate(${f1(deg)}) scale(${sc})" />`;
+          })
+          .join('');
+
+  const bladeDef = buildBladePrimitive(R, S, A, bladeL, bladeH, bladeStrokeW, detail);
+
+  const petalCubics: Array<[Pt, Pt, Pt, Pt]> = [
+    [[0.12, 0], [0.16, -0.14], [0.3, -0.22], [0.42, -0.19]],
+    [[0.42, -0.19], [0.48, -0.17], [0.5, -0.21], [0.55, -0.18]],
+    [[0.55, -0.18], [0.62, -0.14], [0.68, -0.06], [0.66, 0.0]],
+    [[0.66, 0.0], [0.68, 0.07], [0.62, 0.15], [0.55, 0.17]],
+    [[0.55, 0.17], [0.5, 0.2], [0.48, 0.16], [0.42, 0.18]],
+    [[0.42, 0.18], [0.3, 0.22], [0.16, 0.14], [0.12, 0]],
+  ];
+  const basePetalGap = Math.PI / N;
+  const twirledPetalPts: Pt[] = [];
+  for (let c = 0; c < petalCubics.length; c++) {
+    const [q0, q1, q2, q3] = petalCubics[c];
+    for (let st = 0; st < 4; st++) {
+      const pt = evalCubic(q0, q1, q2, q3, st / 4);
+      twirledPetalPts.push(twirlPoint([pt[0] * R * petalScale, pt[1] * R * petalScale], basePetalGap, R, S));
+    }
+  }
+  twirledPetalPts.push(twirledPetalPts[0]);
+  const petalD =
+    `M ${f1(twirledPetalPts[0][0])} ${f1(twirledPetalPts[0][1])}` +
+    catmullRomToCubicSegments(twirledPetalPts) +
+    ' Z';
+
+  const makePetalWisp = (ySign: number): string => {
+    const rawWisp: Pt[] = [];
+    for (let i = 0; i <= 6; i++) {
+      const u = i / 6;
+      const rx = (0.24 + u * 0.28) * R * petalScale;
+      const ry = (ySign * 0.055 + Math.sin(u * Math.PI * 1.5) * 0.025 * ySign) * R * petalScale;
+      rawWisp.push(twirlPoint([rx, ry], basePetalGap, R, S));
+    }
+    return `<path d="M ${f1(rawWisp[0][0])} ${f1(rawWisp[0][1])}${catmullRomToCubicSegments(rawWisp)}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.0045 * R)}" stroke-opacity="0.7" stroke-linecap="round" />`;
+  };
+
+  const petalDef =
+    detail === 1
+      ? ''
+      : detail === 2
+        ? `<g id="dwarka-petal"><path d="${petalD}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.008 * R)}" stroke-opacity="0.85" stroke-linejoin="round" /></g>`
+        : `<g id="dwarka-petal"><path d="${petalD}" fill="url(#dwarka-petal-grad)" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.008 * R)}" stroke-opacity="0.85" stroke-linejoin="round" />${makePetalWisp(-1)}${makePetalWisp(1)}</g>`;
+
+  const clipR = 0.36 * R;
+  const clipA0 = (-78 * Math.PI) / 180;
+  const clipA1 = (10 * Math.PI) / 180;
+  const seamClipD = `M 0 0 L ${f1(Math.cos(clipA0) * clipR)} ${f1(Math.sin(clipA0) * clipR)} A ${f1(clipR)} ${f1(clipR)} 0 0 1 ${f1(Math.cos(clipA1) * clipR)} ${f1(Math.sin(clipA1) * clipR)} Z`;
+
+  const microWisps: string[] = [];
+  if (detail === 3) {
+    for (let w = 0; w < 14; w++) {
+      const a0 = (w / 14) * Math.PI * 2;
+      const wPts: Pt[] = [];
+      for (let s = 0; s <= 5; s++) {
+        const u = s / 5;
+        const r = (0.04 + u * 0.1) * R;
+        const a = a0 - (u * 140 * Math.PI) / 180;
+        wPts.push([Math.cos(a) * r, Math.sin(a) * r]);
+      }
+      microWisps.push(
+        `<path d="M ${f1(wPts[0][0])} ${f1(wPts[0][1])}${catmullRomToCubicSegments(wPts)}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.004 * R)}" stroke-opacity="0.86" stroke-linecap="round" />`
+      );
+    }
+  }
+
+  const centerLayer =
+    detail === 1
+      ? `<circle cx="0" cy="0" r="${f1(0.11 * R)}" fill="${CHAKRA_COLORS.cream}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.014 * R)}" />`
+      : detail === 2
+        ? `<circle cx="0" cy="0" r="${f1(0.065 * R)}" fill="${CHAKRA_COLORS.cream}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(0.01 * R)}" />`
+        : `<circle cx="0" cy="0" r="${f1(0.22 * R)}" fill="url(#dwarka-core-grad)" />${microWisps.join('')}<circle cx="0" cy="0" r="${f1(0.055 * R)}" fill="${CHAKRA_COLORS.coreInner}" />`;
+
+  const defs = [
+    `<defs>`,
+    `<radialGradient id="dwarka-outer-glow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${CHAKRA_COLORS.gold}" stop-opacity="0.10" /><stop offset="100%" stop-color="${CHAKRA_COLORS.gold}" stop-opacity="0" /></radialGradient>`,
+    `<radialGradient id="dwarka-petal-grad" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${f1(0.75 * R)}"><stop offset="16%" stop-color="${CHAKRA_COLORS.petalLitInner}" stop-opacity="0.96" /><stop offset="100%" stop-color="#221405" stop-opacity="0.92" /></radialGradient>`,
+    `<linearGradient id="dwarka-blade-grad" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${f1(0.5 * bladeL)}" y2="0"><stop offset="0%" stop-color="${CHAKRA_COLORS.deepGold}" stop-opacity="0.22" /><stop offset="100%" stop-color="${CHAKRA_COLORS.blade}" stop-opacity="0" /></linearGradient>`,
+    `<radialGradient id="dwarka-core-grad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${CHAKRA_COLORS.coreInner}" stop-opacity="1" /><stop offset="100%" stop-color="${CHAKRA_COLORS.coreMid}" stop-opacity="0" /></radialGradient>`,
+    `<path id="dwarka-stem-fill" d="${ribbonD}" fill="${CHAKRA_COLORS.blade}" />`,
+    `<g id="dwarka-stem-stroke"><path d="${ribbonD}" fill="none" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(armStrokeW)}" stroke-linejoin="round" />${
+      detail >= 2 && centerLineD
+        ? `<path d="${centerLineD}" fill="none" stroke="${CHAKRA_COLORS.cream}" stroke-width="${f1(creamLineW)}" stroke-opacity="0.85" stroke-linecap="round" />`
+        : ''
+    }</g>`,
+    eyeDef,
+    detail >= 2 ? `<g id="dwarka-stem-eyes">${eyeUsesMarkup}</g>` : '',
+    petalDef,
+    bladeDef,
+    `<clipPath id="dwarka-seam-clip"><path d="${seamClipD}" /></clipPath>`,
+    `</defs>`,
+  ].join('');
+
+  const anglesDeg = Array.from({ length: N }, (_, i) => Number(((i * 360) / N).toFixed(1)));
+  const petalsLayer =
+    detail === 1
+      ? ''
+      : `<g id="dwarka-layer-petals">${anglesDeg
+          .map((deg, i) => `<g class="chakra-arm-anim" data-arm-idx="${i}"><use href="#dwarka-petal" transform="rotate(${deg})" /></g>`)
+          .join('')}</g>`;
+  const ribbonFillsLayer = `<g id="dwarka-layer-ribbon-fills">${anglesDeg
+    .map((deg, i) => `<g class="chakra-arm-anim" data-arm-idx="${i}"><use href="#dwarka-stem-fill" transform="rotate(${deg})" /></g>`)
+    .join('')}</g>`;
+  const ribbonStrokesLayer = `<g id="dwarka-layer-ribbon-strokes">${anglesDeg
+    .map((deg, i) => `<g class="chakra-arm-anim" data-arm-idx="${i}"><use href="#dwarka-stem-stroke" transform="rotate(${deg})" /></g>`)
+    .join('')}</g>`;
+  const eyesLayer =
+    detail === 1
+      ? ''
+      : `<g id="dwarka-layer-eyes">${anglesDeg
+          .map((deg, i) => `<g class="chakra-arm-anim" data-arm-idx="${i}"><use href="#dwarka-stem-eyes" transform="rotate(${deg})" /></g>`)
+          .join('')}</g>`;
+  const seamPatchLayer = `<g id="dwarka-layer-seam" clip-path="url(#dwarka-seam-clip)"><g class="chakra-arm-anim" data-arm-idx="0"><use href="#dwarka-stem-fill" transform="rotate(0)" /><use href="#dwarka-stem-stroke" transform="rotate(0)" />${
+    detail >= 2 ? `<use href="#dwarka-stem-eyes" transform="rotate(0)" />` : ''
+  }</g></g>`;
+  const bladesLayer = `<g id="dwarka-layer-blades">${anglesDeg
+    .map((deg, i) => `<g class="chakra-arm-anim" data-arm-idx="${i}"><use href="#dwarka-blade" transform="rotate(${deg})" /></g>`)
+    .join('')}</g>`;
+
+  const rotorGroup = `<g id="dwarka-chakra-rotor"${mirrored ? ' transform="scale(-1,1)"' : ''}>${petalsLayer}${ribbonFillsLayer}${ribbonStrokesLayer}${eyesLayer}${seamPatchLayer}${bladesLayer}${centerLayer}</g>`;
+  const bgGlow = detail === 3 ? `<circle id="dwarka-chakra-glow" cx="0" cy="0" r="${f1(1.4 * R)}" fill="url(#dwarka-outer-glow)" />` : '';
+
+  const ticksMarkup: string[] = [];
+  if (includeRing) {
+    const r0 = 1.12 * R;
+    const r1 = 1.148 * R;
+    const tickW = 0.006 * R;
+    for (let k = 0; k < ringTicks; k++) {
+      const a = -Math.PI / 2 + (k / ringTicks) * Math.PI * 2;
+      ticksMarkup.push(
+        `<line class="chakra-tick" data-tick="${k}" x1="${f1(Math.cos(a) * r0)}" y1="${f1(Math.sin(a) * r0)}" x2="${f1(Math.cos(a) * r1)}" y2="${f1(Math.sin(a) * r1)}" stroke="${CHAKRA_COLORS.gold}" stroke-width="${f1(k % 9 === 0 ? tickW * 1.35 : tickW)}" stroke-linecap="round" stroke-opacity="0.12" />`
+      );
+    }
+  }
+  const ring = includeRing ? `<g id="dwarka-chakra-ring">${ticksMarkup.join('')}</g>` : '';
+  const trails = includeTrail
+    ? `<g id="dwarka-chakra-trails" style="display:none"><use id="dwarka-chakra-trail-2" href="#dwarka-chakra-rotor" opacity="0.10" /><use id="dwarka-chakra-trail-1" href="#dwarka-chakra-rotor" opacity="0.22" /></g>`
+    : '';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 1000 1000" width="${size}" height="${size}" shape-rendering="geometricPrecision" stroke-linejoin="round" stroke-linecap="round" data-style="v1" data-arms="${N}" data-detail="${detail}" aria-hidden="true">${defs}${bgGlow}${ring}${trails}<g id="dwarka-chakra-spin">${rotorGroup}</g></svg>`;
 }

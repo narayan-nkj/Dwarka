@@ -1,0 +1,63 @@
+{
+  "gateStats": {
+    "R_px": 268.8,
+    "farthestGoldRadiusNorm": 1.029,
+    "rimTeethTipRadiusNorm": 0.895,
+    "angularTeethDftPeak": 108,
+    "angularTeeth108Ratio": 1,
+    "angularTeethRidgePeaks": 132,
+    "outerWheelRot30DiffPct": 0.23,
+    "bladeInteriorLumPct": 3.49,
+    "centerPixelMax255": 255,
+    "paletteOutliers": 0,
+    "wordmarkInkAspect": 3.521
+  },
+  "spinSpeeds": [
+    {
+      "p": 0,
+      "wheelDeltaDeg": 0,
+      "hubDeltaDeg": 0,
+      "omega": 0,
+      "hubOmega": 0,
+      "detailLevel": 2,
+      "compositor": true
+    },
+    {
+      "p": 0.25,
+      "wheelDeltaDeg": 45.23,
+      "hubDeltaDeg": -18.09,
+      "omega": 64.6,
+      "hubOmega": -25.8,
+      "detailLevel": 2,
+      "compositor": true
+    },
+    {
+      "p": 0.5,
+      "wheelDeltaDeg": 156.3,
+      "hubDeltaDeg": -62.52,
+      "omega": 170.5,
+      "hubOmega": -68.2,
+      "detailLevel": 2,
+      "compositor": true
+    },
+    {
+      "p": 0.75,
+      "wheelDeltaDeg": 210.54,
+      "hubDeltaDeg": -84.22,
+      "omega": 300.8,
+      "hubOmega": -120.3,
+      "detailLevel": 2,
+      "compositor": true
+    },
+    {
+      "p": 1,
+      "wheelDeltaDeg": 314.91,
+      "hubDeltaDeg": -125.96,
+      "omega": 450,
+      "hubOmega": -180,
+      "detailLevel": 2,
+      "compositor": true
+    }
+  ],
+  "mobile4xSpinFps": 60
+}
