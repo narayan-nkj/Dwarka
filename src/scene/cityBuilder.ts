@@ -26,6 +26,7 @@ import type { DwarkaBuildingSpec } from '../dwarka/types';
 import type { PalaceLODResult } from '../palace/lod';
 import { createPalaceMaterials, type PalacePBRMaterials } from '../palace/materials';
 import type { CityBuilding, CityModel, ResolvedTheme } from '../types/github';
+import { consolidateStaticScene } from './batcher';
 import {
   createContactShadowTexture,
   createIslandShadowTexture,
@@ -1141,6 +1142,36 @@ export function buildIsometricCity(
     track,
     elevAt
   );
+
+  // Consolidate static scene geometry (walls, merlons, bastions, ghats, ward temples, kundas, props)
+  // into batched per-material draw calls so mobile GPUs sustain smooth 60 fps.
+  const preserved = new Set<THREE.Object3D>([
+    islandMesh,
+    stratum1,
+    beachMesh,
+    stratum2,
+    shadowMesh,
+    outerRingLine,
+    treeFoliageGroup,
+    seaRefs.waveCrests,
+    divineRefs.raysGroup,
+    divineRefs.focusRingMesh,
+    ...(palaceLOD ? [palaceLOD.root] : []),
+    ...flags.map((f) => f.mesh),
+    ...shipAgents.map((sa) => sa.group),
+    ...shipAgents.map((sa) => sa.wakeLine),
+    ...ambientAgents.map((aa) => aa.group),
+    ...divineRefs.haloRings.map((hr) => hr.mesh),
+    ...(beaconFlame ? [beaconFlame] : []),
+    ...(harbourLife.lighthouseBeam ? [harbourLife.lighthouseBeam] : []),
+    ...harbourLife.seagulls.map((sg) => sg.group),
+    ...atmosphere.cloudShadows.map((cs) => cs.mesh),
+    ...(atmosphere.godRays ? [atmosphere.godRays] : []),
+    ...(atmosphere.fireflies ? [atmosphere.fireflies] : []),
+    ...(atmosphere.moonGlint ? [atmosphere.moonGlint] : []),
+    ...Array.from(buildingGroups.values()).map((bm) => bm.group),
+  ]);
+  consolidateStaticScene(scene, preserved, track);
 
   return {
     waterY,

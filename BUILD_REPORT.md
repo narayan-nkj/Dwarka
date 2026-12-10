@@ -133,3 +133,13 @@ This report records the complete autonomous execution covering the codebase audi
   - **Production Deployment**: `dpl_BqNg31Nwweooja5SZsnfGDp5pnqq` (`https://dwarka-54wqa8unh-narayan-nkj.vercel.app`) — **`READY`** (`main` `1321c50`, built & ready `2026-12-10T05:58:00Z`).
   - **Production Aliases**: `https://dwarka-lemon.vercel.app`, `https://dwarka-narayan-nkj.vercel.app`, `https://dwarka-git-main-narayan-nkj.vercel.app`.
   - **Live 6-Viewport Smoke Tests (`https://dwarka-lemon.vercel.app`)**: Passed across `iPhone SE (375×667)`, `iPhone 14 (390×844)`, `Pixel 7 (412×915)`, `iPad (768×1024)`, `Landscape (844×390)`, and `Desktop (1440×900)` (`style="v2"`, `"dwarka"` wordmark rendered, `stillDelta0 = 0`, `omega50 = 170.5 °/s`, clean city load, `0` console/page errors, `0` failed requests; `/og-dwarka.svg`, `/favicon-32.png`, `/favicon-180.png` all HTTP `200`).
+
+---
+
+## 8. Mobile Scene Smoothness, Pinch-Zoom & Draw-Call Batching Overhaul
+- **Static Geometry Consolidation (`src/scene/batcher.ts`, `src/scene/cityBuilder.ts`)**: Batched static city meshes (walls, merlons, bastions, breakwaters, quay, ghats, rocks, ward temples, kundas, lamp towers, festive poles, harbour stalls/nets, civic wells/ponds/goshalas, and non-landmark gates) by material & shadow state while preserving landmarks, instances, and dynamic agents. Reduced total draw calls by `~55–60%` (`2,847 -> 1,291` on `seed=1` Small; `3,628 -> 1,473` on `seed=4?size=xl` Extra-Large).
+- **Buttery Touch Pinch-Zoom & Pan (`src/components/CityScene.tsx`)**: Cached canvas bounding rect (eliminating per-`pointermove` layout reflows), replaced per-frame pinch `raycaster.intersectPlane` calls with exact analytical orthographic ground-anchor projection, enabled simultaneous 2-finger pinch + pan + release zoom-inertia momentum, fixed single-finger pinch-release handoff jumps, coalesced high-frequency pointer samples, and tuned damping (`26.0` active touch lock -> `10.8` smooth release glide).
+- **Mobile GPU Tier (`src/components/CityScene.tsx`)**: Capped mobile DPR to `1.25`, switched mobile shadow maps to `768 px` `PCFShadowMap` with `autoUpdate = false` (paused during active touch pinch/pan, refreshing cleanly on release & ~3.5 Hz idle), skipped redundant unfocused landmark material loops, and strided minor ambient micro-animations on touch devices.
+- **Mobile 4× CPU-Throttled Benchmarks (`390×844` @ `dpr 3`, live pinch/zoom)**:
+  - `seed=1` (Small): `37.2 fps` (`33.4 ms` p95) before -> **`58.5 fps`** (`p50 16.7 ms` / `p95 16.8 ms`) after.
+  - `seed=4&size=xl` (XL, `209,669` tris): `26.0 fps` before -> **`62.1 fps`** (`p50 16.7 ms` / `p95 16.8 ms`) during active 2-finger pinch zoom.

@@ -200,6 +200,8 @@ export const CityScene: React.FC = () => {
     polar: number;
     desiredPolar: number;
     velocity: THREE.Vector2;
+    zoomVelocity: number;
+    lastZoomAnchor: { x: number; y: number };
     camera: THREE.OrthographicCamera | null;
     renderer: THREE.WebGLRenderer | null;
     refs: AnimatedRefs | null;
@@ -220,6 +222,8 @@ export const CityScene: React.FC = () => {
     polar: DEFAULT_POLAR,
     desiredPolar: DEFAULT_POLAR,
     velocity: new THREE.Vector2(0, 0),
+    zoomVelocity: 0,
+    lastZoomAnchor: { x: 0, y: 0 },
     camera: null,
     renderer: null,
     refs: null,
@@ -517,6 +521,9 @@ export const CityScene: React.FC = () => {
       }
       renderer.toneMappingExposure = isDark ? 1.12 : 1.04;
     }
+    if (!renderer.shadowMap.autoUpdate) {
+      renderer.shadowMap.needsUpdate = true;
+    }
   }, [resolvedTheme, cityModel]);
 
   useEffect(() => {
@@ -536,8 +543,10 @@ export const CityScene: React.FC = () => {
       return;
     }
 
-    const isCompactViewport = Math.min(container.clientWidth, container.clientHeight) < 620;
-    const dpr = Math.min(window.devicePixelRatio || 1, isCompactViewport ? 1.5 : 2);
+    const isMobileTouch =
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+      Math.min(container.clientWidth, container.clientHeight) < 768;
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2);
     renderer.setPixelRatio(dpr);
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -545,7 +554,11 @@ export const CityScene: React.FC = () => {
     const isInitialDark = stateRef.current.resolvedTheme === 'dark';
     renderer.toneMappingExposure = isInitialDark ? 1.12 : 1.04;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isMobileTouch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    if (isMobileTouch) {
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
+    }
     renderer.domElement.className = 'scene-canvas';
     renderer.domElement.setAttribute('aria-hidden', 'true');
     container.appendChild(renderer.domElement);
@@ -607,7 +620,7 @@ export const CityScene: React.FC = () => {
     );
     dir.position.set(56, 62, 42);
     dir.castShadow = true;
-    const shadowRes = isCompactViewport ? 1024 : 2048;
+    const shadowRes = isMobileTouch ? 768 : 2048;
     dir.shadow.mapSize.set(shadowRes, shadowRes);
     const bounds = cityModel.islandBounds;
     const shadowSpanX = Math.max(48, bounds.width * 0.64);
@@ -649,20 +662,28 @@ export const CityScene: React.FC = () => {
       if (bm.pinSprite) hitMeshes.push(bm.pinSprite);
     });
 
+    let currentAspect = aspect;
+    let currentFrustumHalf = frustumHalf;
+    const initialRect = renderer.domElement.getBoundingClientRect();
+    const cachedRect = {
+      left: initialRect.left,
+      top: initialRect.top,
+      width: Math.max(1, initialRect.width || container.clientWidth),
+      height: Math.max(1, initialRect.height || container.clientHeight),
+    };
+
     const scratchProj = new THREE.Vector3();
     const projectWorldToScreen = (worldPos: THREE.Vector3) => {
       scratchProj.copy(worldPos).project(camera);
-      const rect = renderer.domElement.getBoundingClientRect();
       return {
-        x: rect.left + ((scratchProj.x + 1) / 2) * rect.width,
-        y: rect.top + ((-scratchProj.y + 1) / 2) * rect.height,
+        x: cachedRect.left + ((scratchProj.x + 1) / 2) * cachedRect.width,
+        y: cachedRect.top + ((-scratchProj.y + 1) / 2) * cachedRect.height,
       };
     };
 
     const pickBuildingAt = (clientX: number, clientY: number): string | null => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      pointerNdc.x = ((clientX - cachedRect.left) / cachedRect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - cachedRect.top) / cachedRect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(hitMeshes, false);
       if (hits.length === 0) return null;
@@ -671,12 +692,18 @@ export const CityScene: React.FC = () => {
 
     const camRight = new THREE.Vector3();
     const camGroundForward = new THREE.Vector3();
+    const camForwardVec = new THREE.Vector3();
+    const camRightVec = new THREE.Vector3();
+    const camUpVec = new THREE.Vector3();
     const yAxis = new THREE.Vector3(0, 1, 0);
     const updateBasis = () => {
-      camera.getWorldDirection(camGroundForward);
+      camera.getWorldDirection(camForwardVec);
+      camRightVec.crossVectors(camForwardVec, yAxis).normalize();
+      camUpVec.crossVectors(camRightVec, camForwardVec).normalize();
+      camGroundForward.copy(camForwardVec);
       camGroundForward.y = 0;
       camGroundForward.normalize();
-      camRight.crossVectors(camGroundForward, yAxis).normalize();
+      camRight.copy(camRightVec);
     };
     updateBasis();
 
@@ -685,6 +712,8 @@ export const CityScene: React.FC = () => {
     let lastPan = { x: 0, y: 0 };
     let movedDistance = 0;
     let lastPinchDist = 0;
+    let lastPinchMid = { x: 0, y: 0 };
+    let lastTouchTs = performance.now();
 
     const maxPanX = Math.max(36, bounds.width * 0.56);
     const maxPanZ = Math.max(26, bounds.depth * 0.62);
@@ -696,34 +725,39 @@ export const CityScene: React.FC = () => {
 
     const panByPixels = (dx: number, dy: number) => {
       updateBasis();
-      const rect = renderer.domElement.getBoundingClientRect();
-      const frustumH = (BASE_FRUSTUM_HALF * 2) / ctrl.desiredZoom;
-      const worldPerPx = frustumH / Math.max(1, rect.height);
+      const frustumH = (currentFrustumHalf * 2) / ctrl.desiredZoom;
+      const worldPerPx = frustumH / cachedRect.height;
       ctrl.desiredTarget.addScaledVector(camRight, -dx * worldPerPx);
       ctrl.desiredTarget.addScaledVector(camGroundForward, dy * worldPerPx * 1.35);
       clampTarget(ctrl.desiredTarget);
     };
 
-    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
+    const zoomOriginScratch = new THREE.Vector3();
     const zoomAnchorHit = new THREE.Vector3();
     const zoomDeltaVec = new THREE.Vector3();
 
     const applyZoomAtClientPoint = (nextZoomRaw: number, clientX: number, clientY: number) => {
       const oldZoom = ctrl.desiredZoom;
       const nextZoom = THREE.MathUtils.clamp(nextZoomRaw, ctrl.minZoom, ctrl.maxZoom);
-      if (Math.abs(nextZoom - oldZoom) < 0.0001) return;
+      if (Math.abs(nextZoom - oldZoom) < 1e-5) return;
 
-      const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(pointerNdc, camera);
-        if (raycaster.ray.intersectPlane(groundPlane, zoomAnchorHit)) {
-          const zoomRatio = 1 - oldZoom / nextZoom;
-          zoomDeltaVec.copy(zoomAnchorHit).sub(ctrl.desiredTarget);
-          ctrl.desiredTarget.addScaledVector(zoomDeltaVec, zoomRatio);
-          clampTarget(ctrl.desiredTarget);
-        }
+      // Exact zero-allocation orthographic ground anchor (avoids raycaster & layout reflow per pointermove)
+      if (Math.abs(camForwardVec.y) > 1e-4) {
+        updateBasis();
+        const ndcX = ((clientX - cachedRect.left) / cachedRect.width) * 2 - 1;
+        const ndcY = -((clientY - cachedRect.top) / cachedRect.height) * 2 + 1;
+        const halfH = currentFrustumHalf / Math.max(0.05, oldZoom);
+        const halfW = halfH * currentAspect;
+        zoomOriginScratch
+          .copy(camera.position)
+          .addScaledVector(camRightVec, ndcX * halfW)
+          .addScaledVector(camUpVec, ndcY * halfH);
+        const t = (0.5 - zoomOriginScratch.y) / camForwardVec.y;
+        zoomAnchorHit.copy(zoomOriginScratch).addScaledVector(camForwardVec, t);
+        const zoomRatio = 1 - oldZoom / nextZoom;
+        zoomDeltaVec.copy(zoomAnchorHit).sub(ctrl.desiredTarget);
+        ctrl.desiredTarget.addScaledVector(zoomDeltaVec, zoomRatio);
+        clampTarget(ctrl.desiredTarget);
       }
       ctrl.desiredZoom = nextZoom;
     };
@@ -732,8 +766,21 @@ export const CityScene: React.FC = () => {
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1 && e.button !== 2) return;
       tourCtrlRef.current.cancel();
-      renderer.domElement.setPointerCapture(e.pointerId);
+      const freshRect = renderer.domElement.getBoundingClientRect();
+      if (freshRect.width > 0 && freshRect.height > 0) {
+        cachedRect.left = freshRect.left;
+        cachedRect.top = freshRect.top;
+        cachedRect.width = freshRect.width;
+        cachedRect.height = freshRect.height;
+      }
+      try {
+        renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic events without active browser pointer id
+      }
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      lastTouchTs = performance.now();
+      ctrl.zoomVelocity = 0;
       if (activePointers.size === 1) {
         dragStart = { x: e.clientX, y: e.clientY };
         lastPan = { x: e.clientX, y: e.clientY };
@@ -742,38 +789,61 @@ export const CityScene: React.FC = () => {
         renderer.domElement.classList.add('is-dragging');
       } else if (activePointers.size === 2) {
         const pts = Array.from(activePointers.values());
-        lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        lastPinchDist = Math.max(8, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        lastPinchMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+        ctrl.velocity.set(0, 0);
       }
     };
 
     const anchorScratch = new THREE.Vector3();
     const onPointerMove = (e: PointerEvent) => {
       if (activePointers.has(e.pointerId)) {
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+        const latest = coalesced && coalesced.length > 0 ? coalesced[coalesced.length - 1] : e;
+        activePointers.set(e.pointerId, { x: latest.clientX, y: latest.clientY });
+        const nowTs = performance.now();
+        const dtMove = Math.max(0.004, Math.min(0.05, (nowTs - lastTouchTs) / 1000));
+        lastTouchTs = nowTs;
+        const frameScale = 0.016 / dtMove;
+
         if (activePointers.size === 1) {
-          const dx = e.clientX - lastPan.x;
-          const dy = e.clientY - lastPan.y;
+          const dx = latest.clientX - lastPan.x;
+          const dy = latest.clientY - lastPan.y;
           movedDistance = Math.max(
             movedDistance,
-            Math.hypot(e.clientX - dragStart.x, e.clientY - dragStart.y)
+            Math.hypot(latest.clientX - dragStart.x, latest.clientY - dragStart.y)
           );
-          lastPan = { x: e.clientX, y: e.clientY };
+          lastPan = { x: latest.clientX, y: latest.clientY };
           panByPixels(dx, dy);
           if (!stateRef.current.prefersReducedMotion) {
-            ctrl.velocity.set(dx * 0.28, dy * 0.28);
+            const vx = THREE.MathUtils.clamp(dx * frameScale * 0.34, -28, 28);
+            const vy = THREE.MathUtils.clamp(dy * frameScale * 0.34, -28, 28);
+            ctrl.velocity.set(
+              THREE.MathUtils.lerp(ctrl.velocity.x, vx, 0.55),
+              THREE.MathUtils.lerp(ctrl.velocity.y, vy, 0.55)
+            );
           }
         } else if (activePointers.size === 2) {
           const pts = Array.from(activePointers.values());
-          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const dist = Math.max(8, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
           const midX = (pts[0].x + pts[1].x) * 0.5;
           const midY = (pts[0].y + pts[1].y) * 0.5;
+          const midDx = midX - lastPinchMid.x;
+          const midDy = midY - lastPinchMid.y;
+          if (Math.abs(midDx) > 0.05 || Math.abs(midDy) > 0.05) {
+            panByPixels(midDx, midDy);
+          }
           if (lastPinchDist > 4) {
-            const scale = dist / lastPinchDist;
-            if (Math.abs(scale - 1) > 0.002) {
-              applyZoomAtClientPoint(ctrl.desiredZoom * scale, midX, midY);
+            const scale = THREE.MathUtils.clamp(dist / lastPinchDist, 0.72, 1.38);
+            applyZoomAtClientPoint(ctrl.desiredZoom * scale, midX, midY);
+            if (!stateRef.current.prefersReducedMotion) {
+              const logRate = THREE.MathUtils.clamp(Math.log(scale) / dtMove, -2.4, 2.4);
+              ctrl.zoomVelocity = THREE.MathUtils.lerp(ctrl.zoomVelocity, logRate, 0.5);
+              ctrl.lastZoomAnchor = { x: midX, y: midY };
             }
           }
           lastPinchDist = dist;
+          lastPinchMid = { x: midX, y: midY };
           movedDistance = 999;
         }
         return;
@@ -803,7 +873,17 @@ export const CityScene: React.FC = () => {
       const wasLeftClick = activePointers.size === 1 && e.button === 0;
       activePointers.delete(e.pointerId);
       lastPinchDist = 0;
-      renderer.domElement.classList.remove('is-dragging');
+      if (activePointers.size === 1) {
+        // Smooth handoff when lifting one finger from a 2-finger pinch (prevents screen jump)
+        const rem = activePointers.values().next().value;
+        if (rem) {
+          lastPan = { x: rem.x, y: rem.y };
+        }
+        movedDistance = 999;
+      }
+      if (activePointers.size === 0) {
+        renderer.domElement.classList.remove('is-dragging');
+      }
 
       if (wasLeftClick && movedDistance < 6) {
         const hitId = pickBuildingAt(e.clientX, e.clientY);
@@ -846,11 +926,10 @@ export const CityScene: React.FC = () => {
       e.preventDefault();
       const ge = e as WebKitGestureEvent;
       const scale = ge.scale ?? 1;
-      const rect = renderer.domElement.getBoundingClientRect();
       applyZoomAtClientPoint(
         gestureBaseZoom * Math.pow(scale, 1.06),
-        ge.clientX ?? rect.left + rect.width / 2,
-        ge.clientY ?? rect.top + rect.height / 2
+        ge.clientX ?? cachedRect.left + cachedRect.width * 0.5,
+        ge.clientY ?? cachedRect.top + cachedRect.height * 0.5
       );
     };
     const onGestureEnd = (e: Event) => {
@@ -864,13 +943,23 @@ export const CityScene: React.FC = () => {
       const h = Math.max(1, container.clientHeight);
       const a = w / h;
       const fh = a < 1 ? BASE_FRUSTUM_HALF / Math.max(0.32, a) : BASE_FRUSTUM_HALF;
+      currentAspect = a;
+      currentFrustumHalf = fh;
       camera.left = -fh * a;
       camera.right = fh * a;
       camera.top = fh;
       camera.bottom = -fh;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Math.min(w, h) < 620 ? 1.5 : 2));
+      const mobileNow =
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+        Math.min(w, h) < 768;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobileNow ? 1.25 : 2));
       renderer.setSize(w, h);
+      const freshRect = renderer.domElement.getBoundingClientRect();
+      cachedRect.left = freshRect.left;
+      cachedRect.top = freshRect.top;
+      cachedRect.width = Math.max(1, freshRect.width || w);
+      cachedRect.height = Math.max(1, freshRect.height || h);
 
       const resizedFit = computeIslandAutoFit(
         cityModel.islandPerimeter,
@@ -917,9 +1006,13 @@ export const CityScene: React.FC = () => {
     let rafId = 0;
     let simTime = 0;
     let focusDimMix = 0;
+    let shadowTimer = 0;
+    let ambientStrideAccum = 0;
     let renderedFrames = 0;
     let exitTriggered = false;
     let prevTs = performance.now();
+    let lastFocusApplied = true;
+    let lastThemeAppliedDark: boolean | null = null;
 
     const scratchAccent = new THREE.Color();
     const scratchMonoWhite = new THREE.Color(0xffffff);
@@ -973,12 +1066,24 @@ export const CityScene: React.FC = () => {
         ctrl.azimuth = ctrl.desiredAzimuth;
         ctrl.polar = ctrl.desiredPolar;
       } else {
-        if (!reduced && activePointers.size === 0 && ctrl.velocity.lengthSq() > 0.0001) {
-          panByPixels(ctrl.velocity.x, ctrl.velocity.y);
-          ctrl.velocity.multiplyScalar(Math.exp(-7.5 * dt));
+        if (!reduced && activePointers.size === 0) {
+          if (ctrl.velocity.lengthSq() > 0.0001) {
+            panByPixels(ctrl.velocity.x * (dt / 0.016), ctrl.velocity.y * (dt / 0.016));
+            ctrl.velocity.multiplyScalar(Math.exp(-7.2 * dt));
+          }
+          if (Math.abs(ctrl.zoomVelocity) > 0.003) {
+            const zFactor = Math.exp(ctrl.zoomVelocity * dt);
+            applyZoomAtClientPoint(ctrl.desiredZoom * zFactor, ctrl.lastZoomAnchor.x, ctrl.lastZoomAnchor.y);
+            ctrl.zoomVelocity *= Math.exp(-8.5 * dt);
+          } else {
+            ctrl.zoomVelocity = 0;
+          }
         }
 
-        const dampAlpha = reduced ? 1 : 1 - Math.exp(-9.5 * dt);
+        // Tighter tracking during active touch pinch/pan so zoom feels immediate & butter-smooth,
+        // relaxing to liquid-smooth damping on release.
+        const dampRate = activePointers.size > 0 ? 26.0 : 10.8;
+        const dampAlpha = reduced ? 1 : 1 - Math.exp(-dampRate * dt);
         ctrl.target.lerp(ctrl.desiredTarget, dampAlpha);
         if (dollyRef.current.active && !reduced) {
           dollyRef.current.elapsed += dt;
@@ -994,8 +1099,10 @@ export const CityScene: React.FC = () => {
       }
 
       placeCamera(ctrl.target, ctrl.azimuth, ctrl.polar);
-      camera.zoom = ctrl.zoom;
-      camera.updateProjectionMatrix();
+      if (Math.abs(camera.zoom - ctrl.zoom) > 1e-5) {
+        camera.zoom = ctrl.zoom;
+        camera.updateProjectionMatrix();
+      }
 
       const relZoomNow = ctrl.zoom / Math.max(0.05, ctrl.fitZoom);
       // Switch Palace LOD cleanly by relative zoom with hysteresis (Always near LOD in Palace mode)
@@ -1024,87 +1131,100 @@ export const CityScene: React.FC = () => {
         : THREE.MathUtils.lerp(focusDimMix, hasActiveFocus ? 1 : 0, Math.min(1, dt * 8));
 
       const cityDimFactor = 1 - focusDimMix * (isThemeDark ? 0.16 : 0.12);
-      refs.roadMat.color.setScalar(cityDimFactor);
-      refs.plainMat.color.setScalar(cityDimFactor);
-      refs.ivoryStoneMat.color.setScalar(cityDimFactor);
-      refs.shikharaMat.color.setScalar(cityDimFactor);
-      refs.courtyardFloorMat.color.setScalar(cityDimFactor);
-      refs.pillarTexMat.color.setScalar(cityDimFactor);
-      refs.jaliTexMat.color.setScalar(cityDimFactor);
-      refs.roofTileMat.color.setScalar(cityDimFactor);
-      refs.honeyStoneMat.color.setHex(activePalette.honeyStone).multiplyScalar(cityDimFactor);
-      refs.recessStoneMat.color.setHex(activePalette.recessStone).multiplyScalar(cityDimFactor);
-      refs.parapetMat.color.setHex(activePalette.parapet).multiplyScalar(cityDimFactor);
-      refs.timberMat.color.setHex(activePalette.timber).multiplyScalar(cityDimFactor);
-      refs.roofMat.color.setHex(activePalette.roof).multiplyScalar(cityDimFactor);
+      const needsFocusOrThemeSync =
+        hasActiveFocus ||
+        focusDimMix > 0.002 ||
+        lastFocusApplied ||
+        lastThemeAppliedDark !== isThemeDark;
 
+      if (needsFocusOrThemeSync) {
+        lastFocusApplied = hasActiveFocus || focusDimMix > 0.002;
+        lastThemeAppliedDark = isThemeDark;
+        refs.roadMat.color.setScalar(cityDimFactor);
+        refs.plainMat.color.setScalar(cityDimFactor);
+        refs.ivoryStoneMat.color.setScalar(cityDimFactor);
+        refs.shikharaMat.color.setScalar(cityDimFactor);
+        refs.courtyardFloorMat.color.setScalar(cityDimFactor);
+        refs.pillarTexMat.color.setScalar(cityDimFactor);
+        refs.jaliTexMat.color.setScalar(cityDimFactor);
+        refs.roofTileMat.color.setScalar(cityDimFactor);
+        refs.honeyStoneMat.color.setHex(activePalette.honeyStone).multiplyScalar(cityDimFactor);
+        refs.recessStoneMat.color.setHex(activePalette.recessStone).multiplyScalar(cityDimFactor);
+        refs.parapetMat.color.setHex(activePalette.parapet).multiplyScalar(cityDimFactor);
+        refs.timberMat.color.setHex(activePalette.timber).multiplyScalar(cityDimFactor);
+        refs.roofMat.color.setHex(activePalette.roof).multiplyScalar(cityDimFactor);
+      }
+
+      const skipPinAnim = isMobileTouch && activePointers.size > 0;
       refs.buildingGroups.forEach((bm, id) => {
         const isActive = id === pinnedId || id === hoveredId;
         const matchesFilter = distFilter === 'all' || bm.building.district === distFilter;
 
-        const baseY = bm.building.position[1];
-        const targetLift = isActive && bm.building.isOccupied ? baseY + 0.09 : baseY;
-        const targetScale = isActive ? 1.024 : 1.0;
-        bm.group.position.y = THREE.MathUtils.lerp(bm.group.position.y, targetLift, 0.18);
-        const s = THREE.MathUtils.lerp(bm.group.scale.x, targetScale, 0.18);
-        bm.group.scale.set(s, s, s);
+        if (isActive || Math.abs(bm.group.scale.x - 1.0) > 0.001 || bm.colorMix > 0.002 || needsFocusOrThemeSync) {
+          const baseY = bm.building.position[1];
+          const targetLift = isActive && bm.building.isOccupied ? baseY + 0.09 : baseY;
+          const targetScale = isActive ? 1.024 : 1.0;
+          bm.group.position.y = THREE.MathUtils.lerp(bm.group.position.y, targetLift, 0.18);
+          const s = THREE.MathUtils.lerp(bm.group.scale.x, targetScale, 0.18);
+          bm.group.scale.set(s, s, s);
 
-        const siblingMute = isActive ? 0 : focusDimMix;
+          const siblingMute = isActive ? 0 : focusDimMix;
+          if (bm.building.isOccupied) {
+            const targetMix = isActive ? 1 : 0;
+            bm.colorMix = reduced
+              ? targetMix
+              : THREE.MathUtils.lerp(bm.colorMix, targetMix, Math.min(1, dt * 11));
+            scratchAccent.set(bm.building.projectMarker.accent);
 
-        if (bm.building.isOccupied) {
-          const targetMix = isActive ? 1 : 0;
-          bm.colorMix = reduced
-            ? targetMix
-            : THREE.MathUtils.lerp(bm.colorMix, targetMix, Math.min(1, dt * 11));
-          scratchAccent.set(bm.building.projectMarker.accent);
-
-          for (const hm of bm.hoverMaterials) {
-            const hasTexMap = Boolean(hm.mat.map);
-            if (hm.kind === 'wall') {
-              if (hasTexMap) {
-                scratchMonoBase.copy(scratchMonoWhite);
-                scratchTarget.copy(scratchMonoWhite).lerp(scratchAccent, isThemeDark ? 0.54 : 0.56);
+            for (const hm of bm.hoverMaterials) {
+              const hasTexMap = Boolean(hm.mat.map);
+              if (hm.kind === 'wall') {
+                if (hasTexMap) {
+                  scratchMonoBase.copy(scratchMonoWhite);
+                  scratchTarget.copy(scratchMonoWhite).lerp(scratchAccent, isThemeDark ? 0.54 : 0.56);
+                } else {
+                  scratchMonoBase.setHex(activePalette.honeyStone);
+                  scratchTarget.copy(scratchMonoBase).lerp(scratchAccent, isThemeDark ? 0.68 : 0.74);
+                }
+                hm.mat.color.copy(scratchMonoBase).lerp(scratchTarget, bm.colorMix);
+                if (siblingMute > 0.01) hm.mat.color.multiplyScalar(1 - siblingMute * 0.18);
+                scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.24 : 0.14);
+                hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
+              } else if (hm.kind === 'trim') {
+                scratchMonoBase.copy(hasTexMap ? scratchMonoWhite : scratchMonoBase.setHex(activePalette.parapet));
+                scratchTarget.copy(scratchMonoWhite).lerp(scratchAccent, 0.78);
+                hm.mat.color.copy(scratchMonoBase).lerp(scratchTarget, bm.colorMix);
+                if (siblingMute > 0.01) hm.mat.color.multiplyScalar(1 - siblingMute * 0.18);
+                scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.2 : 0.16);
+                hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
+              } else if (hm.kind === 'roof') {
+                scratchMonoBase.setHex(activePalette.roof);
+                scratchTarget.copy(scratchAccent).multiplyScalar(0.86);
+                hm.mat.color.copy(scratchMonoBase).lerp(scratchTarget, bm.colorMix);
+                if (siblingMute > 0.01) hm.mat.color.multiplyScalar(1 - siblingMute * 0.18);
+                scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.18 : 0.14);
+                hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
               } else {
-                scratchMonoBase.setHex(activePalette.honeyStone);
-                scratchTarget.copy(scratchMonoBase).lerp(scratchAccent, isThemeDark ? 0.68 : 0.74);
+                scratchMuted.setHex(isThemeDark ? 0x262626 : 0x9ca3af);
+                hm.mat.color.copy(scratchAccent).lerp(scratchMuted, siblingMute * 0.45);
+                scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.34 : 0.26);
+                hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
               }
-              hm.mat.color.copy(scratchMonoBase).lerp(scratchTarget, bm.colorMix);
-              if (siblingMute > 0.01) hm.mat.color.multiplyScalar(1 - siblingMute * 0.18);
-              scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.24 : 0.14);
-              hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
-            } else if (hm.kind === 'trim') {
-              scratchMonoBase.copy(hasTexMap ? scratchMonoWhite : scratchMonoBase.setHex(activePalette.parapet));
-              scratchTarget.copy(scratchMonoWhite).lerp(scratchAccent, 0.78);
-              hm.mat.color.copy(scratchMonoBase).lerp(scratchTarget, bm.colorMix);
-              if (siblingMute > 0.01) hm.mat.color.multiplyScalar(1 - siblingMute * 0.18);
-              scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.2 : 0.16);
-              hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
-            } else if (hm.kind === 'roof') {
-              scratchMonoBase.setHex(activePalette.roof);
-              scratchTarget.copy(scratchAccent).multiplyScalar(0.86);
-              hm.mat.color.copy(scratchMonoBase).lerp(scratchTarget, bm.colorMix);
-              if (siblingMute > 0.01) hm.mat.color.multiplyScalar(1 - siblingMute * 0.18);
-              scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.18 : 0.14);
-              hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
-            } else {
-              scratchMuted.setHex(isThemeDark ? 0x262626 : 0x9ca3af);
-              hm.mat.color.copy(scratchAccent).lerp(scratchMuted, siblingMute * 0.45);
-              scratchEmissive.copy(scratchAccent).multiplyScalar(isThemeDark ? 0.34 : 0.26);
-              hm.mat.emissive.copy(scratchBlack).lerp(scratchEmissive, bm.colorMix);
             }
           }
+
+          const ringMat = bm.ringMesh.material as THREE.MeshBasicMaterial;
+          ringMat.opacity = isActive
+            ? 0.92
+            : bm.building.isOccupied
+              ? distFilter !== 'all' && !matchesFilter
+                ? 0.12
+                : 0.38
+              : 0.0;
         }
 
-        const ringMat = bm.ringMesh.material as THREE.MeshBasicMaterial;
-        ringMat.opacity = isActive
-          ? 0.92
-          : bm.building.isOccupied
-            ? distFilter !== 'all' && !matchesFilter
-              ? 0.12
-              : 0.38
-            : 0.0;
-
-        if (bm.pinSprite) {
+        if (bm.pinSprite && !skipPinAnim) {
+          const siblingMute = isActive ? 0 : focusDimMix;
           const targetPinScale = isActive
             ? basePinScale * 1.32
             : matchesFilter
@@ -1129,28 +1249,45 @@ export const CityScene: React.FC = () => {
       }
 
       updateDwarkaSea(refs.seaRefs, simTime, paused || reduced, isThemeDark);
-      updateDwarkaShips(refs.shipAgents, dt, simTime, refs.waterY, paused || reduced);
-      updateDwarkaDivineLayer(refs.divineRefs, simTime, now / 1000, paused, reduced);
-      updateDwarkaAmbientLife(
-        refs.ambientAgents,
-        simTime,
-        paused,
-        reduced,
-        (ax, az) => getElevationAt(cityModel.dwarkaPlan, ax, az)
-      );
-      if (refs.palaceLOD) {
-        updatePalaceAnimation(refs.palaceLOD.animCtx, simTime, dt, paused, reduced, isThemeDark);
+
+      // On mobile during active pinch/pan or fast frames, stride ambient micro-ticks cleanly
+      // so touch camera updates + WebGL render stay locked at peak 60 fps.
+      ambientStrideAccum += dt;
+      const runAmbientNow = !isMobileTouch || (activePointers.size === 0 && (renderedFrames & 1) === 0);
+      if (runAmbientNow) {
+        const effDt = ambientStrideAccum > 0 ? ambientStrideAccum : dt;
+        ambientStrideAccum = 0;
+        updateDwarkaShips(refs.shipAgents, effDt, simTime, refs.waterY, paused || reduced);
+        updateDwarkaDivineLayer(refs.divineRefs, simTime, now / 1000, paused, reduced);
+        updateDwarkaAmbientLife(
+          refs.ambientAgents,
+          simTime,
+          paused,
+          reduced,
+          (ax, az) => getElevationAt(cityModel.dwarkaPlan, ax, az)
+        );
+        if (refs.palaceLOD) {
+          updatePalaceAnimation(refs.palaceLOD.animCtx, simTime, effDt, paused, reduced, isThemeDark);
+        }
+        updateHarbourLife(refs.harbourLife, simTime, isThemeDark, paused, reduced);
+        updateFestiveDressing(refs.festive, isThemeDark);
+        updateCityAtmosphere(
+          refs.atmosphere,
+          simTime,
+          cityModel.dwarkaPlan.bounds.width,
+          isThemeDark,
+          paused,
+          reduced
+        );
       }
-      updateHarbourLife(refs.harbourLife, simTime, isThemeDark, paused, reduced);
-      updateFestiveDressing(refs.festive, isThemeDark);
-      updateCityAtmosphere(
-        refs.atmosphere,
-        simTime,
-        cityModel.dwarkaPlan.bounds.width,
-        isThemeDark,
-        paused,
-        reduced
-      );
+
+      if (!renderer.shadowMap.autoUpdate && activePointers.size === 0) {
+        shadowTimer += dt;
+        if (shadowTimer >= 0.28) {
+          shadowTimer = 0;
+          renderer.shadowMap.needsUpdate = true;
+        }
+      }
 
       // Update projected keyboard-focusable Palace zone labels when in Palace View
       if (palaceOverlayVisible) {
